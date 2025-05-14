@@ -192,6 +192,8 @@ bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
                 return false;
             }
             mtt_ppn = entry.mtt_l3.mtt_l2_ppn << PGSHIFT;
+            *allowed_privs = (PAGE_READ | PAGE_WRITE | PAGE_EXEC);
+            return true;
             break;
         case 2:
             if (r || entry.mtt_l2.zero != 0) {
