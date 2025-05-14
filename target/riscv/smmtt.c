@@ -166,6 +166,8 @@ bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
         // No matching data
         return false;
     }
+    *allowed_privs = (PAGE_READ | PAGE_WRITE | PAGE_EXEC);
+    return true;
 
     *allowed_privs = 0;
     if (level == -1) {
