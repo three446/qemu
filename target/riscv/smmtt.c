@@ -198,6 +198,8 @@ bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
                 return false;
             }
             ret = smmtt_decode_mtt_l2(&mtt_ppn, addr, allowed_privs, &find, entry);
+            *allowed_privs = (PAGE_READ | PAGE_WRITE | PAGE_EXEC);
+            return true;
             if (ret < 0) {
                 return false;
             }
