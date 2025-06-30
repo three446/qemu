@@ -12,6 +12,7 @@
 #include "exec/exec-all.h"
 #include "exec/page-protection.h"
 #include "smmtt.h"
+#include "mtt_cache.h"
 
  /*
   * Need a entry union to complete a MTT search
@@ -22,6 +23,39 @@ typedef union {
     smmtt_l2_t mtt_l2;
     smmtt_l1 mtt_l1;
 } smmtt_entry;
+
+bool check_mtt_permission(CPURISCVState *env, hwaddr pa,
+                          target_ulong size, int required_privs,
+                          target_ulong mode)
+{
+    uint8_t sdid = env->mttp & 0xFF;
+
+    int mtt_access = -1;
+    if (required_privs == PAGE_READ) mtt_access = ACCESS_LOAD;
+    else if (required_privs == PAGE_WRITE) mtt_access = ACCESS_STORE;
+    else if (required_privs == PAGE_EXEC) mtt_access = ACCESS_FETCH;
+
+    // 先查 cache
+    if (mtt_cache_lookup(pa, sdid, mtt_access)) {
+        return true;
+    }
+
+    // cache miss，fallback 到 MTT 表查找
+    int allowed_privs = 0;
+    bool ok = smmtt_hart_has_privs(env, pa, size, required_privs,
+                                   &allowed_privs, mode);
+
+    if (ok) {
+        uint8_t perms = 0;
+        if (allowed_privs & PAGE_READ)  perms |= PERM_R;
+        if (allowed_privs & PAGE_WRITE) perms |= PERM_W;
+        if (allowed_privs & PAGE_EXEC)  perms |= PERM_X;
+
+        mtt_cache_insert(pa, sdid, perms);
+    }
+
+    return ok;
+}
 
 static int smmtt_decode_mttp(CPURISCVState* env, int* level) {
     smmtt_mode_t mode = get_field(env->mttp, MTTP_MODE_MASK);

@@ -33,6 +33,7 @@
 #include "cpu_bits.h"
 #include "debug.h"
 #include "tcg/oversized-guest.h"
+#include "smmtt.h"
 
 int riscv_env_mmu_index(CPURISCVState *env, bool ifetch)
 {
@@ -812,6 +813,24 @@ static int get_physical_address_smmtt(CPURISCVState* env, int* prot, hwaddr addr
 
     return TRANSLATE_SUCCESS;
 }
+
+// static int get_physical_address_smmtt(CPURISCVState* env, int* prot, hwaddr addr,
+//                                     int size, MMUAccessType access_type,
+//                                     int mode)
+// {
+//     if (!riscv_cpu_cfg(env)->ext_smmtt) {
+//         *prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
+//         return TRANSLATE_SUCCESS;
+//     }
+
+//     if (!check_mtt_permission(env, addr, size, 1 << access_type, mode)) {
+//         *prot = 0;
+//         return TRANSLATE_SMMTT_FAIL;
+//     }
+
+//     *prot = PAGE_READ | PAGE_WRITE | PAGE_EXEC; // optional: replace with precise perms
+//     return TRANSLATE_SUCCESS;
+// }
 
 /*
  * get_physical_address_permission - check both PMP and SMMTT permission for this physical address
