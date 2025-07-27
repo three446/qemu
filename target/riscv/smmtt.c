@@ -28,7 +28,7 @@ bool check_mtt_permission(CPURISCVState *env, hwaddr pa,
                           target_ulong size, int required_privs,
                           int *allowed_privs, target_ulong mode)
 {
-    uint8_t sdid = (env->mttp) >> MTTP_SDID_SHIFT;
+    uint8_t sdid = (env->mmpt) >> MMPT_SDID_SHIFT;
 
     int mtt_access = -1;
     if (required_privs == PAGE_READ) mtt_access = ACCESS_LOAD;
@@ -61,8 +61,8 @@ bool check_mtt_permission(CPURISCVState *env, hwaddr pa,
     return ok;
 }
 
-static int smmtt_decode_mttp(CPURISCVState* env, int* level) {
-    smmtt_mode_t mode = get_field(env->mttp, MTTP_MODE_MASK);
+static int smmtt_decode_mmpt(CPURISCVState* env, int* level) {
+    smmtt_mode_t mode = get_field(env->mmpt, MMPT_MODE_MASK);
 
     switch (mode)
     {
@@ -198,8 +198,8 @@ bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
         return true;
     }
 
-    // Decode mttp for smmtt level
-    ret = smmtt_decode_mttp(env, &level);
+    // Decode mmpt for smmtt level
+    ret = smmtt_decode_mmpt(env, &level);
     if (ret < 0) {
         // No matching data
         return false;
@@ -212,7 +212,7 @@ bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
     }
 
     //Get Top level MTT, and MTT is 4K-aligned.
-    hwaddr mtt_ppn = (hwaddr)get_field(env->mttp, MTTP_PPN_MASK) << PGSHIFT;
+    hwaddr mtt_ppn = (hwaddr)get_field(env->mmpt, MMPT_PPN_MASK) << PGSHIFT;
 
     smmtt_entry entry = {
         .base = 0,

@@ -558,7 +558,7 @@ static RISCVException pmp(CPURISCVState *env, int csrno)
     return RISCV_EXCP_ILLEGAL_INST;
 }
 
-static RISCVException mttp(CPURISCVState* env, int csrno)
+static RISCVException mmpt(CPURISCVState* env, int csrno)
 {
     if (!riscv_cpu_cfg(env)->ext_smsdid || env->priv < PRV_M) {
         return RISCV_EXCP_ILLEGAL_INST;
@@ -4204,10 +4204,10 @@ static RISCVException write_pmpaddr(CPURISCVState *env, int csrno,
     return RISCV_EXCP_NONE;
 }
 
-static target_ulong legalize_mttp_mode(CPURISCVState *env, target_ulong val)
+static target_ulong legalize_mmpt_mode(CPURISCVState *env, target_ulong val)
 {
     bool valid = false;
-    target_ulong mode = get_field(val, MTTP_MODE_MASK);
+    target_ulong mode = get_field(val, MMPT_MODE_MASK);
     switch (mode)
     {
     case SMMTT_BARE:
@@ -4217,35 +4217,38 @@ static target_ulong legalize_mttp_mode(CPURISCVState *env, target_ulong val)
 #if defined(TARGET_RISCV32)
     case SMMTT_34:
 #elif defined(TARGET_RISCV64)
-    case SMMTT_46:
+    case SMMTT_43:
 #endif
         valid = true;
         break;
 
 #if defined(TARGET_RISCV64)
-    case SMMTT_56:
+    case SMMTT_52:
+        valid = true;
+        break;
+    case SMMTT_64:
         valid = true;
         break;
 #endif
     }
     if (!valid) {
-        val = set_field(val, MTTP_MODE_MASK, SMMTT_BARE);
+        val = set_field(val, MMPT_MODE_MASK, SMMTT_BARE);
     }
     return val;
 }
 
-static RISCVException read_mttp(CPURISCVState* env, int csrno, target_ulong* val)
+static RISCVException read_mmpt(CPURISCVState* env, int csrno, target_ulong* val)
 {
-    *val = env->mttp;
+    *val = env->mmpt;
     return RISCV_EXCP_NONE;
 }
-static RISCVException write_mttp(CPURISCVState* env, int csrno, target_ulong new_val)
+static RISCVException write_mmpt(CPURISCVState* env, int csrno, target_ulong new_val)
 {
     /* Make sure WARL before write */
-    target_ulong mttp_mask = MTTP_MODE_MASK | MTTP_SDID_MASK | MTTP_PPN_MASK;
-    new_val &= mttp_mask;
-    new_val = legalize_mttp_mode(env, new_val);
-    env->mttp = new_val;
+    target_ulong mmpt_mask = MMPT_MODE_MASK | MMPT_SDID_MASK | MMPT_PPN_MASK;
+    new_val &= mmpt_mask;
+    new_val = legalize_mmpt_mode(env, new_val);
+    env->mmpt = new_val;
     return RISCV_EXCP_NONE;
 }
 
@@ -5278,7 +5281,7 @@ riscv_csr_operations csr_ops[CSR_TABLE_SIZE] = {
     [CSR_PMPADDR15] =  { "pmpaddr15", pmp, read_pmpaddr, write_pmpaddr },
 
     /* Supervisor domain extensions */
-    [CSR_MTTP]      =  { "mttp", mttp, read_mttp, write_mttp, .min_priv_ver = PRIV_VERSION_1_12_0 },
+    [CSR_MMPT]      =  { "mmpt", mmpt, read_mmpt, write_mmpt, .min_priv_ver = PRIV_VERSION_1_12_0 },
 
     /* Debug CSRs */
     [CSR_TSELECT]   =  { "tselect",  debug, read_tselect,  write_tselect  },

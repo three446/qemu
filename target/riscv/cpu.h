@@ -233,7 +233,7 @@ struct CPUArchState {
     target_ulong jvt;
 
     /* Smsdid extension */
-    target_ulong mttp;
+    target_ulong mmpt;
 
 #ifdef CONFIG_USER_ONLY
     uint32_t elf_flags;

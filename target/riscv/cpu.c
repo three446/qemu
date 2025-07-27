@@ -1023,7 +1023,7 @@ static void riscv_cpu_reset_hold(Object *obj, ResetType type)
     }
 
     if (cpu->cfg.ext_smsdid) {
-        cpu->env.mttp = 0;
+        cpu->env.mmpt = 0;
     }
 
     pmp_unlock_entries(env);

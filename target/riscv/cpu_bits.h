@@ -351,7 +351,7 @@
 #define CSR_PMPADDR15       0x3bf
 
 /* Supervisor domains extension registers */
-#define CSR_MTTP            0x3f0
+#define CSR_MMPT            0x3f0
 
 /* Debug/Trace Registers (shared with Debug Mode) */
 #define CSR_TSELECT         0x7a0
@@ -542,26 +542,27 @@ typedef enum {
 #if defined(TARGET_RISCV32)
     SMMTT_34,
 #else
-    SMMTT_46,
-    SMMTT_56
+    SMMTT_43,
+    SMMTT_52,
+    SMMTT_64,
 #endif
 } smmtt_mode_t;
 
 /*
- * MTTP CSR MASK and SHIFT
+ * MMPT CSR MASK and SHIFT
  */
 #if defined(TARGET_RISCV32)
-#define MTTP_MODE_MASK	    (0x3ULL << 30)
-#define MTTP_SDID_MASK	    (0x3FULL << 24)
-#define MTTP_PPN_MASK	    (0x3FFFFFULL)
-#define MTTP_MODE_SHIFT		30
-#define MTTP_SDID_SHIFT		24
+#define MMPT_MODE_MASK	    (0x3ULL << 30)
+#define MMPT_SDID_MASK	    (0x3FULL << 22)
+#define MMPT_PPN_MASK	    (0x3FFFFFULL)
+#define MMPT_MODE_SHIFT		30
+#define MMPT_SDID_SHIFT		22
 #else
-#define MTTP_MODE_MASK	    (0xFULL << 60)
-#define MTTP_SDID_MASK	    (0x3FULL << 54)
-#define MTTP_PPN_MASK		(0x00000FFFFFFFFFFFULL)
-#define MTTP_MODE_SHIFT		60
-#define MTTP_SDID_SHIFT		54
+#define MMPT_MODE_MASK	    (0xFULL << 60)
+#define MMPT_SDID_MASK	    (0x3FULL << 52)
+#define MMPT_PPN_MASK		(0x00000FFFFFFFFFFFULL)
+#define MMPT_MODE_SHIFT		60
+#define MMPT_SDID_SHIFT		52
 #endif
 
 /* mstatus CSR bits */

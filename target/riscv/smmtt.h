@@ -10,7 +10,7 @@
 #include "cpu.h"
 
 /*
- * The definition of the SMMTT mode and MTTP CSR MASK is removed to cpu_bits.h line 539.
+ * The definition of the SMMTT mode and MMPT CSR MASK is removed to cpu_bits.h line 539.
  */
 
 /*
