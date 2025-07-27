@@ -536,6 +536,34 @@
 /* Zcmt Extension */
 #define CSR_JVT             0x017
 
+/* smmtt mode */
+typedef enum {
+    SMMTT_BARE = 0,
+#if defined(TARGET_RISCV32)
+    SMMTT_34,
+#else
+    SMMTT_46,
+    SMMTT_56
+#endif
+} smmtt_mode_t;
+
+/*
+ * MTTP CSR MASK and SHIFT
+ */
+#if defined(TARGET_RISCV32)
+#define MTTP_MODE_MASK	    (0x3ULL << 30)
+#define MTTP_SDID_MASK	    (0x3FULL << 24)
+#define MTTP_PPN_MASK	    (0x3FFFFFULL)
+#define MTTP_MODE_SHIFT		30
+#define MTTP_SDID_SHIFT		24
+#else
+#define MTTP_MODE_MASK	    (0xFULL << 60)
+#define MTTP_SDID_MASK	    (0x3FULL << 54)
+#define MTTP_PPN_MASK		(0x00000FFFFFFFFFFFULL)
+#define MTTP_MODE_SHIFT		60
+#define MTTP_SDID_SHIFT		54
+#endif
+
 /* mstatus CSR bits */
 #define MSTATUS_UIE         0x00000001
 #define MSTATUS_SIE         0x00000002

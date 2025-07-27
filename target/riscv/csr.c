@@ -4204,6 +4204,36 @@ static RISCVException write_pmpaddr(CPURISCVState *env, int csrno,
     return RISCV_EXCP_NONE;
 }
 
+static target_ulong legalize_mttp_mode(CPURISCVState *env, target_ulong val)
+{
+    bool valid = false;
+    target_ulong mode = get_field(val, MTTP_MODE_MASK);
+    switch (mode)
+    {
+    case SMMTT_BARE:
+        valid = true;
+        break;
+
+#if defined(TARGET_RISCV32)
+    case SMMTT_34:
+#elif defined(TARGET_RISCV64)
+    case SMMTT_46:
+#endif
+        valid = true;
+        break;
+
+#if defined(TARGET_RISCV64)
+    case SMMTT_56:
+        valid = true;
+        break;
+#endif
+    }
+    if (!valid) {
+        val = set_field(val, MTTP_MODE_MASK, SMMTT_BARE);
+    }
+    return val;
+}
+
 static RISCVException read_mttp(CPURISCVState* env, int csrno, target_ulong* val)
 {
     *val = env->mttp;
@@ -4211,6 +4241,10 @@ static RISCVException read_mttp(CPURISCVState* env, int csrno, target_ulong* val
 }
 static RISCVException write_mttp(CPURISCVState* env, int csrno, target_ulong new_val)
 {
+    /* Make sure WARL before write */
+    target_ulong mttp_mask = MTTP_MODE_MASK | MTTP_SDID_MASK | MTTP_PPN_MASK;
+    new_val &= mttp_mask;
+    new_val = legalize_mttp_mode(env, new_val);
     env->mttp = new_val;
     return RISCV_EXCP_NONE;
 }
