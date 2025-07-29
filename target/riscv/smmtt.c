@@ -19,10 +19,68 @@
   */
 typedef union {
     uint64_t base;
-    smmtt_l3_t mtt_l3;
-    smmtt_l2_t mtt_l2;
-    smmtt_l1 mtt_l1;
+    smmtt_non_leaf_t non_leaf;
+    smmtt_non_NAPOT_leaf__t leaf;
+    smmtt_NAPOT_leaf__t leaf_NAPOT;
 } smmtt_entry;
+
+static bool check_entry(smmtt_entry entry)
+{
+    switch (entry.non_leaf.bit_L)
+    {
+    #if defined(TARGET_RISCV32)
+    case 0:
+        if (entry.non_leaf.reserved != 0 || entry.non_leaf.bit_V == 0) {
+            return false;
+        }
+        break;
+    case 1:
+        switch (entry.leaf.bit_N)
+        {
+        case 0:
+            if (entry.leaf.reserved != 0 || entry.leaf.bit_V == 0) {
+                return false;
+            }
+            break;
+        case 1:
+            if (entry.leaf_NAPOT.reserved_1 != 0 || 
+                entry.leaf_NAPOT.reserved_2 != 0 || entry.leaf_NAPOT.reserved_3 != 0 || 
+                entry.leaf_NAPOT.bit_V == 0 || entry.leaf_NAPOT.G != 6) {
+                return false;
+            }
+            break;
+        }
+        break;
+    #elif defined(TARGET_RISCV64)
+    case 0:
+        if (entry.non_leaf.reserved_1 != 0 || entry.non_leaf.reserved_2 != 0 || 
+            entry.non_leaf.bit_N != 0 || entry.non_leaf.bit_V == 0) {
+            return false;
+        }
+        break;
+    case 1:
+        switch (entry.leaf.bit_N)
+        {
+        case 0:
+            if (entry.leaf.reserved_1 != 0 || entry.leaf.reserved_2 != 0 || entry.leaf.bit_V == 0) {
+                return false;
+            }
+            break;
+        case 1:
+            if (entry.leaf_NAPOT.reserved_1 != 0 || entry.leaf_NAPOT.reserved_2 != 0 || 
+                entry.leaf_NAPOT.reserved_3 != 0 || entry.leaf_NAPOT.bit_V == 0 || entry.leaf_NAPOT.G != 4) {
+                return false;
+            }
+            break;
+        }
+        break;
+    #endif
+    default:
+        return false;
+        break;
+    }
+    return true;
+}
 
 bool check_mtt_permission(CPURISCVState *env, hwaddr pa,
                           target_ulong size, int required_privs,
@@ -72,16 +130,20 @@ static int smmtt_decode_mmpt(CPURISCVState* env, int* level) {
 
 #if defined(TARGET_RISCV32)
     case SMMTT_34:
-#elif defined(TARGET_RISCV64)
-    case SMMTT_46:
-#endif
         *level = 2;
         break;
-
+#endif
+        
 #if defined(TARGET_RISCV64)
-    case SMMTT_56:
+    case SMMTT_43:
         *level = 3;
         break;
+    case SMMTT_52:
+        *level = 4;
+        break;
+    case SMMTT_64:
+        *level = 5;
+        break;
 #endif
     default:
         return -1;
@@ -89,103 +151,20 @@ static int smmtt_decode_mmpt(CPURISCVState* env, int* level) {
     return 0;
 }
 
-static int mttl1_privs_from_perms(uint64_t perms, int* privs)
+static int decode_leaf_non_NAPOT(hwaddr addr, smmtt_non_NAPOT_leaf__t entry, int* privs, int i)
 {
-    switch ((smmtt_perms_mtt_l1_dir_t)perms) {
-    case MTT_PERM_DISALLOW:
-        *privs = 0;
-        break;
-    case MTT_PERM_ALLOW_RX:
-        *privs = (PAGE_READ | PAGE_EXEC);
-        break;
-    case MTT_PERM_ALLOW_RW:
-        *privs = (PAGE_READ | PAGE_WRITE);
-        break;
-    case MTT_PERM_ALLOW_RWX:
-        *privs = (PAGE_READ | PAGE_WRITE | PAGE_EXEC);
-        break;
-    }
-    return 0;
-}
-
-static int smmtt_decode_mtt_l1(hwaddr addr, smmtt_l1 entry, int* privs)
-{
-    target_ulong offset = get_field(addr, MTT_L1_PAGE_MASK);
+    uint64_t mask = MTT_L1_PAGE_MASK << (i * 9);
+    target_ulong offset = get_field(addr, mask);
     uint64_t field = MTT_PERM_FIELD(offset);
-    uint64_t perms = get_field(entry, field);
-
-    return mttl1_privs_from_perms(perms, privs);
-}
-
-static int smmtt_decode_mtt_l2(hwaddr* mtt_ppn, hwaddr addr,
-                        int* privs, bool* find, smmtt_entry entry) {
-    smmtt_l2_type type = (smmtt_l2_type)entry.mtt_l2.type;
-    target_ulong index;
-    switch (type)
-    {
-    case SMMTT_TYPE_1G_DISALLOW:
-        *find = true;
-        *privs = 0;
-        break;
-    case SMMTT_TYPE_1G_ALLOW_RX:
-        *find = true;
-        *privs = (PAGE_READ | PAGE_EXEC);
-        break;
-    case SMMTT_TYPE_1G_ALLOW_RW:
-        *find = true;
-        *privs = (PAGE_READ | PAGE_WRITE);
-        break;
-    case SMMTT_TYPE_1G_ALLOW_RWX:
-        *find = true;
-        *privs = (PAGE_READ | PAGE_WRITE | PAGE_EXEC);
-        break;
-    case SMMTT_TYPE_MTT_L1_DIR:
-        *find = false;
-        *mtt_ppn = entry.mtt_l2.info << PGSHIFT;
-        break;
-#if defined(TARGET_RISCV32)
-    case SMMTT_TYPE_4M_PAGES:
-        index = (addr & MTT_L2_MASK) >> MTT_L2_4M_PAGES_SHIFT;
-#elif defined(TARGET_RISCV64)
-    case SMMTT_TYPE_2M_PAGES:
-        index = (addr & MTT_L2_MASK) >> MTT_L2_2M_PAGES_SHIFT;
-#endif
-        *find = true;
-        switch (get_field(entry.mtt_l2.info, MTT_L2_XM_PAGES_MASK << index))
-        {
-        case MTT_L2_XM_PAGES_DISALLOW:
-            *find = true;
-            *privs = 0;
-            break;
-        case MTT_L2_XM_PAGES_ALLOW_RX:
-            *find = true;
-            *privs = (PAGE_READ | PAGE_EXEC);
-            break;
-        case MTT_L2_XM_PAGES_ALLOW_RW:
-            *find = true;
-            *privs = (PAGE_READ | PAGE_WRITE);
-            break;
-        case MTT_L2_XM_PAGES_ALLOW_RWX:
-            *find = true;
-            *privs = (PAGE_READ | PAGE_WRITE | PAGE_EXEC);
-            break;
-        default:
-            return -1;
-        }
-        break;
-    default:
-        return -1;
-        break;
-    }
+    *privs = get_field(entry.XWR, field);
     return 0;
 }
-
 
 bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
                         target_ulong size, int privs,
                         int *allowed_privs, target_ulong mode)
 {
-    int level = 0;
+    int i_level = 0;
     int ret = 0;
     bool find = false;
     target_ulong index;
@@ -199,14 +178,14 @@ bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
     }
 
     // Decode mmpt for smmtt level
-    ret = smmtt_decode_mmpt(env, &level);
+    ret = smmtt_decode_mmpt(env, &i_level);
     if (ret < 0) {
         // No matching data
         return false;
     }
 
     *allowed_privs = 0;
-    if (level == -1) {
+    if (i_level == -1) {
         // SMMTT mode is BARE
         *allowed_privs = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
     }
@@ -218,33 +197,39 @@ bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
         .base = 0,
     };
     // Find mtt leaf node
-    for (;level > 0 && !find;level--) {
-        index = get_field(addr, mtt_masks[level]);
+    for (;i_level > 0 && !find;i_level--) {
+        index = get_field(addr, mtt_masks[i_level]);
         mtt_ppn = mtt_ppn + index * sizeof(target_long);
         entry.base = address_space_ldq(cs->as, mtt_ppn, MEMTXATTRS_UNSPECIFIED, &r);
 
-        switch (level)
+        switch (entry.non_leaf.bit_L)
         {
-        case 3:
-            if (r || entry.mtt_l3.zero != 0) {
+        case 0:
+            if (r || check_entry(entry) == false) {
                 return false;
             }
-            mtt_ppn = entry.mtt_l3.mtt_l2_ppn << PGSHIFT;
-            break;
-        case 2:
-            if (r || entry.mtt_l2.zero != 0) {
-                return false;
-            }
-            ret = smmtt_decode_mtt_l2(&mtt_ppn, addr, allowed_privs, &find, entry);
-            if (ret < 0) {
-                return false;
-            }
+            mtt_ppn = entry.non_leaf.ppn << PGSHIFT;
             break;
         case 1:
-            ret = smmtt_decode_mtt_l1(addr, entry.mtt_l1, allowed_privs);
-            if (ret < 0) {
-                return false;
+            find = true;
+            switch (entry.leaf.bit_N)
+            {
+            case 0:
+                if (r || check_entry(entry) == false) {
+                    return false;
+                }
+                // decode leaf_non_NAPOT
+                ret = decode_leaf_non_NAPOT(addr, entry.leaf, allowed_privs, i_level-1);
+                break;
+            case 1:
+                if (r || check_entry(entry) == false) {
+                    return false;
+                }
+                // decode leaf_NAPOT
+                *allowed_privs=entry.leaf_NAPOT.XWR;
+                break;
             }
+            break;
         default:
             break;
         }
