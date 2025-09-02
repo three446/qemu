@@ -53,7 +53,7 @@ static const unsigned long long mtt_masks[] = {
 #define MTT_PERM_ALLOW_RW           0b0011
 #define MTT_PERM_ALLOW_X            0b0100
 #define MTT_PERM_ALLOW_RX           0b0101
-#define MTT_PERM_ALLOW_RWX          0b0011
+#define MTT_PERM_ALLOW_RWX          0b0111
 
 #if defined(TARGET_RISCV32)
 typedef struct {
@@ -83,8 +83,7 @@ typedef struct {
 typedef struct {
     uint64_t bit_V      : 1;
     uint64_t bit_L      : 1;
-    uint64_t bit_N      : 1;
-    uint64_t reserved_1 : 7;
+    uint64_t reserved_1 : 8;
     uint64_t ppn        : 44;
     uint64_t reserved_2 : 10;
 } smmtt_non_leaf_t;
@@ -110,7 +109,8 @@ typedef struct {
 
 bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
                           target_ulong size, int privs,
-                          int *allowed_privs, target_ulong mode);
+                          int *allowed_privs, target_ulong mode,
+                          u_int8_t* size_class);
 
 bool check_mtt_permission(CPURISCVState *env, hwaddr pa,
                           target_ulong size, int required_privs,

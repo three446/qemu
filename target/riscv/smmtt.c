@@ -54,7 +54,7 @@ static bool check_entry(smmtt_entry entry)
     #elif defined(TARGET_RISCV64)
     case 0:
         if (entry.non_leaf.reserved_1 != 0 || entry.non_leaf.reserved_2 != 0 || 
-            entry.non_leaf.bit_N != 0 || entry.non_leaf.bit_V == 0) {
+            entry.non_leaf.bit_V == 0) {
             return false;
         }
         break;
@@ -94,26 +94,21 @@ bool check_mtt_permission(CPURISCVState *env, hwaddr pa,
     else if (required_privs == PAGE_EXEC) mtt_access = ACCESS_FETCH;
 
     // check cache
-    if (mtt_cache_lookup(pa, sdid, mtt_access)) {
-        if (allowed_privs) {
-            *allowed_privs = 0;
-            if (mtt_access == ACCESS_LOAD)  *allowed_privs |= PAGE_READ;
-            if (mtt_access == ACCESS_STORE) *allowed_privs |= PAGE_WRITE;
-            if (mtt_access == ACCESS_FETCH) *allowed_privs |= PAGE_EXEC;
-        }
+    if (mtt_cache_lookup(pa, sdid, mtt_access, allowed_privs)) {
         return true;
     }
 
     // cache miss → fallback to MTT walk
+    uint8_t size_class = SIZE_4K; // Default to 4K
     bool ok = smmtt_hart_has_privs(env, pa, size, required_privs,
-                                   allowed_privs, mode);
+                                   allowed_privs, mode, &size_class);
 
     if (ok) {
         uint8_t perms = 0;
         if (*allowed_privs & PAGE_READ)  perms |= PERM_R;
         if (*allowed_privs & PAGE_WRITE) perms |= PERM_W;
         if (*allowed_privs & PAGE_EXEC)  perms |= PERM_X;
-        mtt_cache_insert(pa, sdid, perms);
+        mtt_cache_insert(pa, sdid, perms, size_class);
     }
 
     return ok;
@@ -162,7 +157,8 @@ static int decode_leaf_non_NAPOT(hwaddr addr, smmtt_non_NAPOT_leaf__t entry, int
 
 bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
                         target_ulong size, int privs,
-                        int *allowed_privs, target_ulong mode)
+                        int *allowed_privs, target_ulong mode,
+                        u_int8_t* size_class)
 {
     int i_level = 0;
     int ret = 0;
@@ -227,6 +223,25 @@ bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
                 }
                 // decode leaf_NAPOT
                 *allowed_privs=entry.leaf_NAPOT.XWR;
+                if (size_class) {
+                    // Decode size class from G field
+                    switch (entry.leaf_NAPOT.G) {
+                    #if defined(TARGET_RISCV32)
+                    case 6:
+                        *size_class = SIZE_4M;
+                        break;
+                    #else
+                    case 4:
+                        if (i_level == 2)
+                            *size_class = SIZE_1G;
+                        else if (i_level == 1)
+                            *size_class = SIZE_2M;
+                        break;
+                    #endif
+                    default:
+                        *size_class = SIZE_4K;
+                    }
+                }
                 break;
             }
             break;

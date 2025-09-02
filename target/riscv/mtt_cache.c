@@ -8,6 +8,12 @@ uint64_t mtt_lru_tick = 0;
 
 uint64_t mtt_hits = 0;
 uint64_t mtt_misses = 0;
+uint64_t last_used_page_size = MAX_SIZE;
+#if defined(TARGET_RISCV32)
+const int page_size_mask[2] = {0xFFF, 0x3FFFFF};
+#else
+const int page_size_mask[3] = {0xFFF, 0x1FFFFF, 0x3FFFFFFF};
+#endif
 
 static inline int mtt_hash_index(uint64_t tag) {
     return (tag >> 12) % MTT_SET_COUNT;  // 更合理的 hash
@@ -18,18 +24,21 @@ void mtt_cache_init(void) {
     mtt_lru_tick = 0;
     mtt_hits = 0;
     mtt_misses = 0;
+    last_used_page_size = MAX_SIZE;
 }
 
-bool mtt_cache_lookup(uint64_t pa, uint8_t sdid, int access_type)
+bool mtt_cache_lookup(uint64_t pa, uint8_t sdid, uint8_t access_type, int *allowed_privs)
 {
-    uint64_t pa_page = pa & ~0xFFFULL;
-    uint64_t tag = mtt_make_tag(pa_page);
+    // Check last used page size first
+    uint64_t pa_page = pa & ~page_size_mask[last_used_page_size];
+    uint64_t tag = mtt_make_tag(pa_page, last_used_page_size);
     int set = (tag ^ (tag >> 3)) % MTT_SET_COUNT;   // address scrambling
 
     for (int i = 0; i < MTT_WAYS; i++) {
         MTTCacheEntry entry = mtt_cache[set][i];
 
-        if (mtt_is_valid(entry) && mtt_extract_tag(entry) == tag) {
+        if (mtt_is_valid(entry) && mtt_extract_tag(entry) == tag 
+            && mtt_extract_size_class(entry) == last_used_page_size) {
             uint8_t perms = mtt_extract_perms(entry);
 
             if ((access_type == ACCESS_LOAD  && (perms & PERM_R)) ||
@@ -39,11 +48,44 @@ bool mtt_cache_lookup(uint64_t pa, uint8_t sdid, int access_type)
                 (mtt_lru_tick++ << MTT_CACHE_LRU_SHIFT);
 
                 mtt_hits++;
+                *allowed_privs = perms;
                 return true;
             }
 
             mtt_misses++;
-            return false;
+        }
+    }
+    // Check other page sizes
+    for (int size_class = MAX_SIZE; size_class >= 0; size_class--) {
+        if (size_class == last_used_page_size) {
+            continue; // Already checked
+        }
+        pa_page = pa & ~page_size_mask[size_class];
+        tag = mtt_make_tag(pa_page, size_class);
+        set = (tag ^ (tag >> 3)) % MTT_SET_COUNT;   // address scrambling
+
+        for (int i = 0; i < MTT_WAYS; i++) {
+            MTTCacheEntry entry = mtt_cache[set][i];
+
+            if (mtt_is_valid(entry) && mtt_extract_tag(entry) == tag 
+                && mtt_extract_size_class(entry) == size_class) {
+                uint8_t perms = mtt_extract_perms(entry);
+
+                if ((access_type == ACCESS_LOAD  && (perms & PERM_R)) ||
+                    (access_type == ACCESS_STORE && (perms & PERM_W)) ||
+                    (access_type == ACCESS_FETCH && (perms & PERM_X))) {
+                    mtt_cache[set][i] = (entry & ~(MTT_CACHE_LRU_MASK << MTT_CACHE_LRU_SHIFT)) |
+                    (mtt_lru_tick++ << MTT_CACHE_LRU_SHIFT);
+
+                    mtt_hits++;
+                    *allowed_privs = perms;
+                    last_used_page_size = size_class;
+                    return true;
+                }
+
+                mtt_misses++;
+                return false;
+            }
         }
     }
 
@@ -51,11 +93,11 @@ bool mtt_cache_lookup(uint64_t pa, uint8_t sdid, int access_type)
     return false;
 }
 
-void mtt_cache_insert(uint64_t pa, uint8_t sdid, uint8_t perms)
+void mtt_cache_insert(uint64_t pa, uint8_t sdid, uint8_t perms, uint8_t size_class)
 {
     MTTCacheEntry entry;
-    uint64_t pa_page = pa & ~0xFFFULL;
-    uint64_t tag = mtt_make_tag(pa_page);
+    uint64_t pa_page = pa & ~page_size_mask[size_class];
+    uint64_t tag = mtt_make_tag(pa_page, size_class);
     int set = (tag ^ (tag >> 3)) % MTT_SET_COUNT;
 
     int victim = -1;
@@ -67,7 +109,7 @@ void mtt_cache_insert(uint64_t pa, uint8_t sdid, uint8_t perms)
         if (mtt_is_valid(entry) && mtt_extract_tag(entry) == tag) {
             // Merge permissions if already exists
             uint8_t old_perms = mtt_extract_perms(entry);
-            uint64_t new_entry = mtt_make_entry(tag, old_perms | perms, ++mtt_lru_tick);
+            uint64_t new_entry = mtt_make_entry(tag, old_perms | perms, ++mtt_lru_tick, size_class);
             mtt_cache[set][i] = new_entry;
             return;
         }
@@ -89,7 +131,7 @@ void mtt_cache_insert(uint64_t pa, uint8_t sdid, uint8_t perms)
     }
 
     // Replace victim
-    mtt_cache[set][victim] = mtt_make_entry(tag, perms, ++mtt_lru_tick);
+    mtt_cache[set][victim] = mtt_make_entry(tag, perms, ++mtt_lru_tick, size_class);
 }
 
 void mtt_cache_flush(void)
@@ -101,19 +143,19 @@ void mtt_cache_flush(void)
     }
 }
 
-void mtt_cache_invalidate(uint64_t pa_page, uint8_t sdid)
-{
-    uint64_t tag = mtt_make_tag(pa_page);
+// void mtt_cache_invalidate(uint64_t pa_page, uint8_t sdid)
+// {
+//     uint64_t tag = mtt_make_tag(pa_page);
 
-    for (int i = 0; i < MTT_SET_COUNT; ++i) {
-        for (int j = 0; j < MTT_WAYS; ++j) {
-            MTTCacheEntry entry = mtt_cache[i][j];
-            if (mtt_is_valid(entry) && mtt_extract_tag(entry) == tag) {
-                mtt_cache[i][j] = 0; // Invalidate
-            }
-        }
-    }
-}
+//     for (int i = 0; i < MTT_SET_COUNT; ++i) {
+//         for (int j = 0; j < MTT_WAYS; ++j) {
+//             MTTCacheEntry entry = mtt_cache[i][j];
+//             if (mtt_is_valid(entry) && mtt_extract_tag(entry) == tag) {
+//                 mtt_cache[i][j] = 0; // Invalidate
+//             }
+//         }
+//     }
+// }
 
 
 
