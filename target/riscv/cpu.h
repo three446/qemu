@@ -113,7 +113,7 @@ enum {
     TRANSLATE_SUCCESS,
     TRANSLATE_FAIL,
     TRANSLATE_PMP_FAIL,
-    TRANSLATE_SMMTT_FAIL,
+    TRANSLATE_SMMPT_FAIL,
     TRANSLATE_G_STAGE_FAIL
 };
 
@@ -155,7 +155,7 @@ extern RISCVCPUImpliedExtsRule *riscv_multi_ext_implied_rules[];
 #if !defined(CONFIG_USER_ONLY)
 #include "pmp.h"
 #include "debug.h"
-#include "smmtt.h"
+#include "smmpt.h"
 #endif
 
 #define RV_VLEN_MAX 1024

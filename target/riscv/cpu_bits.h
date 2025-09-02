@@ -536,17 +536,17 @@
 /* Zcmt Extension */
 #define CSR_JVT             0x017
 
-/* smmtt mode */
+/* smmpt mode */
 typedef enum {
-    SMMTT_BARE = 0,
+    SMMPT_BARE = 0,
 #if defined(TARGET_RISCV32)
-    SMMTT_34,
+    SMMPT_34,
 #else
-    SMMTT_43,
-    SMMTT_52,
-    SMMTT_64,
+    SMMPT_43,
+    SMMPT_52,
+    SMMPT_64,
 #endif
-} smmtt_mode_t;
+} smmpt_mode_t;
 
 /*
  * MMPT CSR MASK and SHIFT

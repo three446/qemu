@@ -4210,29 +4210,29 @@ static target_ulong legalize_mmpt_mode(CPURISCVState *env, target_ulong val)
     target_ulong mode = get_field(val, MMPT_MODE_MASK);
     switch (mode)
     {
-    case SMMTT_BARE:
+    case SMMPT_BARE:
         valid = true;
         break;
 
 #if defined(TARGET_RISCV32)
-    case SMMTT_34:
+    case SMMPT_34:
 #elif defined(TARGET_RISCV64)
-    case SMMTT_43:
+    case SMMPT_43:
 #endif
         valid = true;
         break;
 
 #if defined(TARGET_RISCV64)
-    case SMMTT_52:
+    case SMMPT_52:
         valid = true;
         break;
-    case SMMTT_64:
+    case SMMPT_64:
         valid = true;
         break;
 #endif
     }
     if (!valid) {
-        val = set_field(val, MMPT_MODE_MASK, SMMTT_BARE);
+        val = set_field(val, MMPT_MODE_MASK, SMMPT_BARE);
     }
     return val;
 }

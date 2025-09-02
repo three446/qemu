@@ -23,14 +23,14 @@ riscv_ss.add(files(
   'crypto_helper.c',
   'zce_helper.c',
   'vcrypto_helper.c',
-  'mtt_cache.c'
+  'mpt_cache.c'
 ))
 
 riscv_system_ss = ss.source_set()
 riscv_system_ss.add(files(
   'arch_dump.c',
   'pmp.c',
-  'smmtt.c',
+  'smmpt.c',
   'debug.c',
   'monitor.c',
   'machine.c',

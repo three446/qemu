@@ -1,7 +1,7 @@
 /*
- * QEMU RISC-V SMMTT (Security Manage Memory Tracking Table)
+ * QEMU RISC-V SMMPT (Security Machine-level Memory Protection Tables)
  *
- * This provides a RISC-V Security Manage Memory Tracking Table interface
+ * This provides a RISC-V Security Machine-level Memory Protection Tables interface
  */
 
 #include "qemu/osdep.h"
@@ -11,20 +11,20 @@
 #include "trace.h"
 #include "exec/exec-all.h"
 #include "exec/page-protection.h"
-#include "smmtt.h"
-#include "mtt_cache.h"
+#include "smmpt.h"
+#include "mpt_cache.h"
 
  /*
-  * Need a entry union to complete a MTT search
+  * Need a entry union to complete a MPT search
   */
 typedef union {
     uint64_t base;
-    smmtt_non_leaf_t non_leaf;
-    smmtt_non_NAPOT_leaf__t leaf;
-    smmtt_NAPOT_leaf__t leaf_NAPOT;
-} smmtt_entry;
+    smmpt_non_leaf_t non_leaf;
+    smmpt_non_NAPOT_leaf__t leaf;
+    smmpt_NAPOT_leaf__t leaf_NAPOT;
+} smmpt_entry;
 
-static bool check_entry(smmtt_entry entry)
+static bool check_entry(smmpt_entry entry)
 {
     switch (entry.non_leaf.bit_L)
     {
@@ -82,25 +82,25 @@ static bool check_entry(smmtt_entry entry)
     return true;
 }
 
-bool check_mtt_permission(CPURISCVState *env, hwaddr pa,
+bool check_mpt_permission(CPURISCVState *env, hwaddr pa,
                           target_ulong size, int required_privs,
                           int *allowed_privs, target_ulong mode)
 {
     uint8_t sdid = (env->mmpt) >> MMPT_SDID_SHIFT;
 
-    int mtt_access = -1;
-    if (required_privs == PAGE_READ) mtt_access = ACCESS_LOAD;
-    else if (required_privs == PAGE_WRITE) mtt_access = ACCESS_STORE;
-    else if (required_privs == PAGE_EXEC) mtt_access = ACCESS_FETCH;
+    int mpt_access = -1;
+    if (required_privs == PAGE_READ) mpt_access = ACCESS_LOAD;
+    else if (required_privs == PAGE_WRITE) mpt_access = ACCESS_STORE;
+    else if (required_privs == PAGE_EXEC) mpt_access = ACCESS_FETCH;
 
     // check cache
-    if (mtt_cache_lookup(pa, sdid, mtt_access, allowed_privs)) {
+    if (mpt_cache_lookup(pa, sdid, mpt_access, allowed_privs)) {
         return true;
     }
 
-    // cache miss → fallback to MTT walk
+    // cache miss → fallback to MPT walk
     uint8_t size_class = SIZE_4K; // Default to 4K
-    bool ok = smmtt_hart_has_privs(env, pa, size, required_privs,
+    bool ok = smmpt_hart_has_privs(env, pa, size, required_privs,
                                    allowed_privs, mode, &size_class);
 
     if (ok) {
@@ -108,35 +108,35 @@ bool check_mtt_permission(CPURISCVState *env, hwaddr pa,
         if (*allowed_privs & PAGE_READ)  perms |= PERM_R;
         if (*allowed_privs & PAGE_WRITE) perms |= PERM_W;
         if (*allowed_privs & PAGE_EXEC)  perms |= PERM_X;
-        mtt_cache_insert(pa, sdid, perms, size_class);
+        mpt_cache_insert(pa, sdid, perms, size_class);
     }
 
     return ok;
 }
 
-static int smmtt_decode_mmpt(CPURISCVState* env, int* level) {
-    smmtt_mode_t mode = get_field(env->mmpt, MMPT_MODE_MASK);
+static int smmpt_decode_mmpt(CPURISCVState* env, int* level) {
+    smmpt_mode_t mode = get_field(env->mmpt, MMPT_MODE_MASK);
 
     switch (mode)
     {
-    case SMMTT_BARE:
+    case SMMPT_BARE:
         *level = -1;
         break;
 
 #if defined(TARGET_RISCV32)
-    case SMMTT_34:
+    case SMMPT_34:
         *level = 2;
         break;
 #endif
         
 #if defined(TARGET_RISCV64)
-    case SMMTT_43:
+    case SMMPT_43:
         *level = 3;
         break;
-    case SMMTT_52:
+    case SMMPT_52:
         *level = 4;
         break;
-    case SMMTT_64:
+    case SMMPT_64:
         *level = 5;
         break;
 #endif
@@ -146,16 +146,16 @@ static int smmtt_decode_mmpt(CPURISCVState* env, int* level) {
     return 0;
 }
 
-static int decode_leaf_non_NAPOT(hwaddr addr, smmtt_non_NAPOT_leaf__t entry, int* privs, int i)
+static int decode_leaf_non_NAPOT(hwaddr addr, smmpt_non_NAPOT_leaf__t entry, int* privs, int i)
 {
-    uint64_t mask = MTT_L1_PAGE_MASK << (i * 9);
+    uint64_t mask = MPT_L1_PAGE_MASK << (i * 9);
     target_ulong offset = get_field(addr, mask);
-    uint64_t field = MTT_PERM_FIELD(offset);
+    uint64_t field = MPT_PERM_FIELD(offset);
     *privs = get_field(entry.XWR, field);
     return 0;
 }
 
-bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
+bool smmpt_hart_has_privs(CPURISCVState* env, hwaddr addr,
                         target_ulong size, int privs,
                         int *allowed_privs, target_ulong mode,
                         u_int8_t* size_class)
@@ -168,13 +168,13 @@ bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
     MemTxResult r;
 
 
-    if (mode == PRV_M || !riscv_cpu_cfg(env)->ext_smmtt) {
+    if (mode == PRV_M || !riscv_cpu_cfg(env)->ext_smmpt) {
         *allowed_privs = (PAGE_READ | PAGE_WRITE | PAGE_EXEC);
         return true;
     }
 
-    // Decode mmpt for smmtt level
-    ret = smmtt_decode_mmpt(env, &i_level);
+    // Decode mmpt for smmpt level
+    ret = smmpt_decode_mmpt(env, &i_level);
     if (ret < 0) {
         // No matching data
         return false;
@@ -182,21 +182,21 @@ bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
 
     *allowed_privs = 0;
     if (i_level == -1) {
-        // SMMTT mode is BARE
+        // SMMPT mode is BARE
         *allowed_privs = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
     }
 
-    //Get Top level MTT, and MTT is 4K-aligned.
-    hwaddr mtt_ppn = (hwaddr)get_field(env->mmpt, MMPT_PPN_MASK) << PGSHIFT;
+    //Get Top level MPT, and MPT is 4K-aligned.
+    hwaddr mpt_ppn = (hwaddr)get_field(env->mmpt, MMPT_PPN_MASK) << PGSHIFT;
 
-    smmtt_entry entry = {
+    smmpt_entry entry = {
         .base = 0,
     };
-    // Find mtt leaf node
+    // Find mpt leaf node
     for (;i_level > 0 && !find;i_level--) {
-        index = get_field(addr, mtt_masks[i_level]);
-        mtt_ppn = mtt_ppn + index * sizeof(target_long);
-        entry.base = address_space_ldq(cs->as, mtt_ppn, MEMTXATTRS_UNSPECIFIED, &r);
+        index = get_field(addr, mpt_masks[i_level]);
+        mpt_ppn = mpt_ppn + index * sizeof(target_long);
+        entry.base = address_space_ldq(cs->as, mpt_ppn, MEMTXATTRS_UNSPECIFIED, &r);
 
         switch (entry.non_leaf.bit_L)
         {
@@ -204,7 +204,7 @@ bool smmtt_hart_has_privs(CPURISCVState* env, hwaddr addr,
             if (r || check_entry(entry) == false) {
                 return false;
             }
-            mtt_ppn = entry.non_leaf.ppn << PGSHIFT;
+            mpt_ppn = entry.non_leaf.ppn << PGSHIFT;
             break;
         case 1:
             find = true;
