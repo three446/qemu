@@ -110,7 +110,7 @@ typedef struct {
 bool smmpt_hart_has_privs(CPURISCVState* env, hwaddr addr,
                           target_ulong size, int privs,
                           int *allowed_privs, target_ulong mode,
-                          u_int8_t* size_class);
+                          uint8_t* size_class);
 
 bool check_mpt_permission(CPURISCVState *env, hwaddr pa,
                           target_ulong size, int required_privs,

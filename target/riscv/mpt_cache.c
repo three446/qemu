@@ -9,14 +9,12 @@ uint64_t mpt_lru_tick = 0;
 uint64_t mpt_hits = 0;
 uint64_t mpt_misses = 0;
 uint64_t last_used_page_size = MAX_SIZE;
-#if defined(TARGET_RISCV32)
-const int page_size_mask[2] = {0xFFF, 0x3FFFFF};
-#else
-const int page_size_mask[3] = {0xFFF, 0x1FFFFF, 0x3FFFFFFF};
-#endif
+uint64_t size_4K_num = 0, size_2M_num = 0, size_1G_num = 0;
+const uint64_t page_size_mask[page_size_mask_num] = page_size_mask_seq;
 
 static inline int mpt_hash_index(uint64_t tag) {
-    return (tag >> 12) % MPT_SET_COUNT;  // 更合理的 hash
+    uint64_t hash_val = (tag >> 12) ^ (tag >> 22) ^ (tag >> 32);
+    return hash_val % MPT_SET_COUNT;
 }
 
 void mpt_cache_init(void) {
@@ -24,15 +22,18 @@ void mpt_cache_init(void) {
     mpt_lru_tick = 0;
     mpt_hits = 0;
     mpt_misses = 0;
+    size_4K_num = 0;
+    size_2M_num = 0;
+    size_1G_num = 0;
     last_used_page_size = MAX_SIZE;
 }
 
 bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, uint8_t access_type, int *allowed_privs)
 {
     // Check last used page size first
-    uint64_t pa_page = pa & ~page_size_mask[last_used_page_size];
+    uint64_t pa_page = pa & (~(page_size_mask[last_used_page_size]));
     uint64_t tag = mpt_make_tag(pa_page, last_used_page_size);
-    int set = (tag ^ (tag >> 3)) % MPT_SET_COUNT;   // address scrambling
+    int set = mpt_hash_index(tag);
 
     for (int i = 0; i < MPT_WAYS; i++) {
         MPTCacheEntry entry = mpt_cache[set][i];
@@ -60,9 +61,9 @@ bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, uint8_t access_type, int *allow
         if (size_class == last_used_page_size) {
             continue; // Already checked
         }
-        pa_page = pa & ~page_size_mask[size_class];
+        pa_page = pa & (~(page_size_mask[size_class]));
         tag = mpt_make_tag(pa_page, size_class);
-        set = (tag ^ (tag >> 3)) % MPT_SET_COUNT;   // address scrambling
+        set = mpt_hash_index(tag);
 
         for (int i = 0; i < MPT_WAYS; i++) {
             MPTCacheEntry entry = mpt_cache[set][i];
@@ -96,9 +97,9 @@ bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, uint8_t access_type, int *allow
 void mpt_cache_insert(uint64_t pa, uint8_t sdid, uint8_t perms, uint8_t size_class)
 {
     MPTCacheEntry entry;
-    uint64_t pa_page = pa & ~page_size_mask[size_class];
+    uint64_t pa_page = pa & (~(page_size_mask[size_class]));
     uint64_t tag = mpt_make_tag(pa_page, size_class);
-    int set = (tag ^ (tag >> 3)) % MPT_SET_COUNT;
+    int set = mpt_hash_index(tag);
 
     int victim = -1;
     uint64_t oldest = (uint64_t)-1;
@@ -158,10 +159,40 @@ void mpt_cache_flush(void)
 // }
 
 
+static void print_mpt_cache_table(void) {
+    printf("MPT Cache State:\n");
+    for (int i = 0; i < MPT_SET_COUNT; ++i) {
+        for (int j = 0; j < MPT_WAYS; ++j) {
+            MPTCacheEntry entry = mpt_cache[i][j];
+            if (mpt_is_valid(entry)) {
+                uint64_t tag = mpt_extract_tag(entry);
+                uint8_t perms = mpt_extract_perms(entry);
+                uint8_t size_class = mpt_extract_size_class(entry);
+                uint64_t lru = (entry >> MPT_CACHE_LRU_SHIFT) & MPT_CACHE_LRU_MASK;
+                printf("Set %d, ", i);
+                printf("  Way %d: Tag=0x%lx, Perms=0x%x, SizeClass=%d, LRU=%lu\n",
+                       j, tag, perms, size_class, lru);
+            }
+        }
+    }
+}
 
 void mpt_cache_dump_stats(void) {
     uint64_t total = mpt_hits + mpt_misses;
-    double hit_rate = total ? ((double)mpt_hits / total * 100.0) : 0.0;
-    printf("[MPT Cache] Hits: %lu, Misses: %lu, Hit Rate: %.2f%%\n",
-           mpt_hits, mpt_misses, hit_rate);
+    double hit_rate = total ? ((double)mpt_hits / total) * 100.0 : 0.0;
+    printf("[QEMU] MPT cache stats:\n");
+    printf("  Hits    : %lu\n", mpt_hits);
+    printf("  Misses  : %lu\n", mpt_misses);
+    printf("  Hit Rate: %.2f%%\n", hit_rate);
+
+    uint64_t total_size_counts = size_4K_num + size_2M_num + size_1G_num;
+    double size_4K_rate = total_size_counts ? ((double)size_4K_num / total_size_counts) * 100.0 : 0.0;
+    double size_2M_rate = total_size_counts ? ((double)size_2M_num / total_size_counts) * 100.0 : 0.0;
+    double size_1G_rate = total_size_counts ? ((double)size_1G_num / total_size_counts) * 100.0 : 0.0;
+    printf("  Page Size Usage:\n");
+    printf("    4K : %lu (%.2f%%)\n", size_4K_num, size_4K_rate);
+    printf("    2M : %lu (%.2f%%)\n", size_2M_num, size_2M_rate);
+    printf("    1G : %lu (%.2f%%)\n", size_1G_num, size_1G_rate);
+    
+    print_mpt_cache_table(); 
 }

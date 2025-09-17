@@ -1821,6 +1821,7 @@ void riscv_cpu_do_interrupt(CPUState *cs)
                 // 清零统计
                 mpt_hits = 0;
                 mpt_misses = 0;
+                //mpt_cache_flush();
                 printf("[QEMU] MPT cache stats reset.\n");
 
                 env->pc += 4;
@@ -1829,14 +1830,7 @@ void riscv_cpu_do_interrupt(CPUState *cs)
 
             if (syscall_num == 0xDEAD) {
                 // 打印统计
-                uint64_t total = mpt_hits + mpt_misses;
-                double hit_rate = total ? ((double)mpt_hits / total) * 100.0 : 0.0;
-
-                printf("[QEMU] MPT cache stats:\n");
-                printf("  Hits    : %lu\n", mpt_hits);
-                printf("  Misses  : %lu\n", mpt_misses);
-                printf("  Hit Rate: %.2f%%\n", hit_rate);
-
+                mpt_cache_dump_stats();
                 env->gpr[10] = mpt_hits;
 
                 env->pc += 4;

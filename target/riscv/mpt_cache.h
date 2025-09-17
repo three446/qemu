@@ -20,12 +20,14 @@
 #if defined(TARGET_RISCV32)
 #define SIZE_4M 1
 #define MAX_SIZE SIZE_4M
-extern const int page_size_mask[2];
+#define page_size_mask_num 2
+#define page_size_mask_seq {0xFFFULL, 0x3FFFFFULL}
 #else
 #define SIZE_2M 1
 #define SIZE_1G 2
 #define MAX_SIZE SIZE_1G
-extern const int page_size_mask[3];
+#define page_size_mask_num 3
+#define page_size_mask_seq {0xFFFULL, 0x1FFFFFULL, 0x3FFFFFFFULL}
 #endif
 
 // Entry encoding
@@ -49,10 +51,12 @@ extern MPTCacheEntry mpt_cache[MPT_SET_COUNT][MPT_WAYS];
 extern uint64_t mpt_lru_tick;
 extern uint64_t mpt_hits, mpt_misses;
 extern uint64_t last_used_page_size;
+extern uint64_t size_4K_num, size_2M_num, size_1G_num;
+extern const uint64_t page_size_mask[page_size_mask_num];
 
 // Encode/Decode helpers
 static inline uint64_t mpt_make_tag(uint64_t pa_page, uint8_t size_class) {
-    return (pa_page & ~page_size_mask[size_class]);
+    return ((pa_page & (~(page_size_mask[size_class]))) >> 12);
 }
 
 static inline uint64_t mpt_extract_tag(MPTCacheEntry e) {

@@ -86,7 +86,7 @@ bool check_mpt_permission(CPURISCVState *env, hwaddr pa,
                           target_ulong size, int required_privs,
                           int *allowed_privs, target_ulong mode)
 {
-    uint8_t sdid = (env->mmpt) >> MMPT_SDID_SHIFT;
+    uint8_t sdid = get_field(env->mmpt, MMPT_SDID_MASK);
 
     int mpt_access = -1;
     if (required_privs == PAGE_READ) mpt_access = ACCESS_LOAD;
@@ -102,7 +102,11 @@ bool check_mpt_permission(CPURISCVState *env, hwaddr pa,
     uint8_t size_class = SIZE_4K; // Default to 4K
     bool ok = smmpt_hart_has_privs(env, pa, size, required_privs,
                                    allowed_privs, mode, &size_class);
-
+    
+    if (size_class == SIZE_4K) size_4K_num++;
+    else if (size_class == SIZE_2M) size_2M_num++;
+    else if (size_class == SIZE_1G) size_1G_num++;
+    
     if (ok) {
         uint8_t perms = 0;
         if (*allowed_privs & PAGE_READ)  perms |= PERM_R;
@@ -158,7 +162,7 @@ static int decode_leaf_non_NAPOT(hwaddr addr, smmpt_non_NAPOT_leaf__t entry, int
 bool smmpt_hart_has_privs(CPURISCVState* env, hwaddr addr,
                         target_ulong size, int privs,
                         int *allowed_privs, target_ulong mode,
-                        u_int8_t* size_class)
+                        uint8_t* size_class)
 {
     int i_level = 0;
     int ret = 0;
