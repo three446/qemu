@@ -79,8 +79,8 @@ static inline uint64_t mpt_make_entry(uint64_t tag, uint8_t perms, uint64_t lru_
     return (MPT_CACHE_VALID_MASK |
             ((uint64_t)perms << MPT_CACHE_PERMS_SHIFT) |
             ((uint64_t)tag << MPT_CACHE_TAG_SHIFT) |
-            (lru_tick << MPT_CACHE_LRU_SHIFT) |
-            ((uint64_t)size_class << MPT_CACHE_PAGE_SIZE_SHIFT)); // Always 4K for now
+            ((lru_tick & MPT_CACHE_LRU_MASK) << MPT_CACHE_LRU_SHIFT) |
+            ((uint64_t)size_class << MPT_CACHE_PAGE_SIZE_SHIFT)); 
 }
 
 // API

@@ -122,8 +122,8 @@ static void create_fdt_one_domain(MachineState *ms, OpenSBIDomainState *s)
         qemu_fdt_setprop(ms->fdt, path, "system-suspend-allowed", NULL, 0);
     }
 
-    if (s->smmtt_mode != -1) {
-        qemu_fdt_setprop_cell(ms->fdt, path, "smmtt-mode", s->smmtt_mode);
+    if (s->smmpt_mode != -1) {
+        qemu_fdt_setprop_cell(ms->fdt, path, "smmpt-mode", s->smmpt_mode);
     }
 }
 
@@ -516,10 +516,10 @@ static void opensbi_domain_instance_init(Object *obj)
     object_property_set_description(obj, "system-suspend-allowed",
                                     "Whether the domain instance is allowed to do system suspend.");
 
-    s->smmtt_mode = -1;
-    object_property_add_uint32_ptr(obj, "smmtt-mode", &s->smmtt_mode,
+    s->smmpt_mode = -1;
+    object_property_add_uint32_ptr(obj, "smmpt-mode", &s->smmpt_mode,
                                    OBJ_PROP_FLAG_WRITE);
-    object_property_set_description(obj, "smmtt-mode",
+    object_property_set_description(obj, "smmpt-mode",
                                     "The SMMTT mode to apply to the domain.");
 
     for (i = 0; i < OPENSBI_DOMAIN_MEMREGIONS_MAX; i++) {

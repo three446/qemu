@@ -46,7 +46,7 @@ bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, uint8_t access_type, int *allow
                 (access_type == ACCESS_STORE && (perms & PERM_W)) ||
                 (access_type == ACCESS_FETCH && (perms & PERM_X))) {
                 mpt_cache[set][i] = (entry & ~(MPT_CACHE_LRU_MASK << MPT_CACHE_LRU_SHIFT)) |
-                (mpt_lru_tick++ << MPT_CACHE_LRU_SHIFT);
+                ((mpt_lru_tick++ & MPT_CACHE_LRU_MASK)<< MPT_CACHE_LRU_SHIFT);
 
                 mpt_hits++;
                 *allowed_privs = perms;
@@ -76,7 +76,7 @@ bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, uint8_t access_type, int *allow
                     (access_type == ACCESS_STORE && (perms & PERM_W)) ||
                     (access_type == ACCESS_FETCH && (perms & PERM_X))) {
                     mpt_cache[set][i] = (entry & ~(MPT_CACHE_LRU_MASK << MPT_CACHE_LRU_SHIFT)) |
-                    (mpt_lru_tick++ << MPT_CACHE_LRU_SHIFT);
+                    ((mpt_lru_tick++ & MPT_CACHE_LRU_MASK) << MPT_CACHE_LRU_SHIFT);
 
                     mpt_hits++;
                     *allowed_privs = perms;

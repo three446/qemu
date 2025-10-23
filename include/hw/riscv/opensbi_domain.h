@@ -44,7 +44,7 @@ struct OpenSBIDomainState {
     uint32_t next_mode;
     bool system_reset_allowed;
     bool system_suspend_allowed;
-    uint32_t smmtt_mode;
+    uint32_t smmpt_mode;
 
     bool assign;
 };
