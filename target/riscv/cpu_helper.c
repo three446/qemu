@@ -804,10 +804,10 @@ static int get_physical_address_smmpt(CPURISCVState* env, int* prot, hwaddr addr
     }
 
     // if we do not need smmpt cache, we can use smmpt_has_privs directly.
-    // smmpt_has_privs = smmpt_hart_has_privs(env, addr, size, 1 << access_type,
-    //                                         &smmpt_priv, mode, NULL);
-    smmpt_has_privs = check_mpt_permission(env, addr, size, 1 << access_type,
-                                            &smmpt_priv, mode);
+    smmpt_has_privs = smmpt_hart_has_privs(env, addr, size, 1 << access_type,
+                                            &smmpt_priv, mode, NULL);
+    // smmpt_has_privs = check_mpt_permission(env, addr, size, 1 << access_type,
+    //                                         &smmpt_priv, mode);
 
     if (!smmpt_has_privs) {
         *prot = 0;

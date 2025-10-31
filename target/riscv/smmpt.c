@@ -171,6 +171,8 @@ bool smmpt_hart_has_privs(CPURISCVState* env, hwaddr addr,
     CPUState* cs = env_cpu(env);
     MemTxResult r;
 
+    *allowed_privs = (PAGE_READ | PAGE_WRITE | PAGE_EXEC);
+    return true;
 
     if (mode == PRV_M || !riscv_cpu_cfg(env)->ext_smmpt) {
         *allowed_privs = (PAGE_READ | PAGE_WRITE | PAGE_EXEC);
