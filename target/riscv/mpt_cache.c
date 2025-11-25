@@ -1,4 +1,9 @@
-// mpt_cache.c
+/*
+ * QEMU RISC-V SMMPT (Security Machine-level Memory Protection Tables) cache
+ *
+ * This provides a cache to accelerate lookup of the MPT table.
+ */
+
 #include "mpt_cache.h"
 #include <stdio.h>
 #include <string.h>
@@ -30,7 +35,7 @@ void mpt_cache_init(void) {
 
 bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, uint8_t access_type, int *allowed_privs)
 {
-    // Check last used page size first
+    /* Check last used page size first */
     uint64_t pa_page = pa & (~(page_size_mask[last_used_page_size]));
     uint64_t tag = mpt_make_tag(pa_page, last_used_page_size);
     int set = mpt_hash_index(tag);
@@ -56,10 +61,10 @@ bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, uint8_t access_type, int *allow
             mpt_misses++;
         }
     }
-    // Check other page sizes
+    /* Check other page sizes */
     for (int size_class = MAX_SIZE; size_class >= 0; size_class--) {
         if (size_class == last_used_page_size) {
-            continue; // Already checked
+            continue; 
         }
         pa_page = pa & (~(page_size_mask[size_class]));
         tag = mpt_make_tag(pa_page, size_class);
@@ -108,7 +113,7 @@ void mpt_cache_insert(uint64_t pa, uint8_t sdid, uint8_t perms, uint8_t size_cla
         entry = mpt_cache[set][i];
 
         if (mpt_is_valid(entry) && mpt_extract_tag(entry) == tag) {
-            // Merge permissions if already exists
+            /* Merge permissions if already exists */
             uint8_t old_perms = mpt_extract_perms(entry);
             uint64_t new_entry = mpt_make_entry(tag, old_perms | perms, ++mpt_lru_tick, size_class);
             mpt_cache[set][i] = new_entry;
@@ -119,7 +124,7 @@ void mpt_cache_insert(uint64_t pa, uint8_t sdid, uint8_t perms, uint8_t size_cla
     for (int i = 0; i < MPT_WAYS; i++) {
         entry = mpt_cache[set][i];
 
-        // Find victim: invalid or oldest
+        /* Find victim: invalid or oldest */
         uint64_t lru = (entry >> MPT_CACHE_LRU_SHIFT) & MPT_CACHE_LRU_MASK;
         if (!mpt_is_valid(entry)) {
             victim = i;
@@ -131,7 +136,7 @@ void mpt_cache_insert(uint64_t pa, uint8_t sdid, uint8_t perms, uint8_t size_cla
         }
     }
 
-    // Replace victim
+    /* Find victim: invalid or oldest */
     mpt_cache[set][victim] = mpt_make_entry(tag, perms, ++mpt_lru_tick, size_class);
 }
 
@@ -152,7 +157,7 @@ void mpt_cache_flush(void)
 //         for (int j = 0; j < MPT_WAYS; ++j) {
 //             MPTCacheEntry entry = mpt_cache[i][j];
 //             if (mpt_is_valid(entry) && mpt_extract_tag(entry) == tag) {
-//                 mpt_cache[i][j] = 0; // Invalidate
+//                 mpt_cache[i][j] = 0; 
 //             }
 //         }
 //     }

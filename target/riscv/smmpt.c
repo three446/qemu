@@ -93,13 +93,13 @@ bool check_mpt_permission(CPURISCVState *env, hwaddr pa,
     else if (required_privs == PAGE_WRITE) mpt_access = ACCESS_STORE;
     else if (required_privs == PAGE_EXEC) mpt_access = ACCESS_FETCH;
 
-    // check cache
+    /* check cache */
     if (mpt_cache_lookup(pa, sdid, mpt_access, allowed_privs)) {
         return true;
     }
 
-    // cache miss → fallback to MPT walk
-    uint8_t size_class = SIZE_4K; // Default to 4K
+    /* cache miss → fallback to MPT walk */
+    uint8_t size_class = SIZE_4K; 
     bool ok = smmpt_hart_has_privs(env, pa, size, required_privs,
                                    allowed_privs, mode, &size_class);
     
@@ -177,26 +177,23 @@ bool smmpt_hart_has_privs(CPURISCVState* env, hwaddr addr,
         return true;
     }
 
-    // Decode mmpt for smmpt level
     ret = smmpt_decode_mmpt(env, &i_level);
     if (ret < 0) {
-        // No matching data
         return false;
     }
 
     *allowed_privs = 0;
     if (i_level == -1) {
-        // SMMPT mode is BARE
         *allowed_privs = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
     }
 
-    //Get Top level MPT, and MPT is 4K-aligned.
+    /* Get Top level MPT, and MPT is 4K-aligned. */
     hwaddr mpt_ppn = (hwaddr)get_field(env->mmpt, MMPT_PPN_MASK) << PGSHIFT;
 
     smmpt_entry entry = {
         .base = 0,
     };
-    // Find mpt leaf node
+    /* Find mpt leaf node */
     for (;i_level > 0 && !find;i_level--) {
         index = get_field(addr, mpt_masks[i_level]);
         mpt_ppn = mpt_ppn + index * sizeof(target_long);
@@ -218,17 +215,15 @@ bool smmpt_hart_has_privs(CPURISCVState* env, hwaddr addr,
                 if (r || check_entry(entry) == false) {
                     return false;
                 }
-                // decode leaf_non_NAPOT
                 ret = decode_leaf_non_NAPOT(addr, entry.leaf, allowed_privs, i_level-1);
                 break;
             case 1:
                 if (r || check_entry(entry) == false) {
                     return false;
                 }
-                // decode leaf_NAPOT
                 *allowed_privs=entry.leaf_NAPOT.XWR;
                 if (size_class) {
-                    // Decode size class from G field
+                    /* Decode size class from G field */
                     switch (entry.leaf_NAPOT.G) {
                     #if defined(TARGET_RISCV32)
                     case 6:
