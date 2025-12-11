@@ -18,7 +18,7 @@ uint64_t size_4K_num = 0, size_2M_num = 0, size_1G_num = 0;
 const uint64_t page_size_mask[page_size_mask_num] = page_size_mask_seq;
 
 static inline int mpt_hash_index(uint64_t tag) {
-    uint64_t hash_val = (tag >> 12) ^ (tag >> 22) ^ (tag >> 32);
+    uint64_t hash_val = (tag) ^ (tag >> 10) ^ (tag >> 20);
     return hash_val % MPT_SET_COUNT;
 }
 
@@ -33,7 +33,7 @@ void mpt_cache_init(void) {
     last_used_page_size = MAX_SIZE;
 }
 
-bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, uint8_t access_type, int *allowed_privs)
+bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, int *allowed_privs)
 {
     /* Check last used page size first */
     uint64_t pa_page = pa & (~(page_size_mask[last_used_page_size]));
@@ -43,22 +43,15 @@ bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, uint8_t access_type, int *allow
     for (int i = 0; i < MPT_WAYS; i++) {
         MPTCacheEntry entry = mpt_cache[set][i];
 
-        if (mpt_is_valid(entry) && mpt_extract_tag(entry) == tag 
-            && mpt_extract_size_class(entry) == last_used_page_size) {
+        if (mpt_is_valid(entry) && mpt_extract_tag(entry) == tag &&
+            mpt_extract_size_class(entry) == last_used_page_size) {
             uint8_t perms = mpt_extract_perms(entry);
+            mpt_cache[set][i] = (entry & ~(MPT_CACHE_LRU_MASK << MPT_CACHE_LRU_SHIFT)) |
+            ((mpt_lru_tick++ & MPT_CACHE_LRU_MASK)<< MPT_CACHE_LRU_SHIFT);
 
-            if ((access_type == ACCESS_LOAD  && (perms & PERM_R)) ||
-                (access_type == ACCESS_STORE && (perms & PERM_W)) ||
-                (access_type == ACCESS_FETCH && (perms & PERM_X))) {
-                mpt_cache[set][i] = (entry & ~(MPT_CACHE_LRU_MASK << MPT_CACHE_LRU_SHIFT)) |
-                ((mpt_lru_tick++ & MPT_CACHE_LRU_MASK)<< MPT_CACHE_LRU_SHIFT);
-
-                mpt_hits++;
-                *allowed_privs = perms;
-                return true;
-            }
-
-            mpt_misses++;
+            mpt_hits++;
+            *allowed_privs = perms;
+            return true;
         }
     }
     /* Check other page sizes */
@@ -73,24 +66,16 @@ bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, uint8_t access_type, int *allow
         for (int i = 0; i < MPT_WAYS; i++) {
             MPTCacheEntry entry = mpt_cache[set][i];
 
-            if (mpt_is_valid(entry) && mpt_extract_tag(entry) == tag 
-                && mpt_extract_size_class(entry) == size_class) {
+            if (mpt_is_valid(entry) && mpt_extract_tag(entry) == tag &&
+                mpt_extract_size_class(entry) == size_class) {
                 uint8_t perms = mpt_extract_perms(entry);
+                mpt_cache[set][i] = (entry & ~(MPT_CACHE_LRU_MASK << MPT_CACHE_LRU_SHIFT)) |
+                ((mpt_lru_tick++ & MPT_CACHE_LRU_MASK) << MPT_CACHE_LRU_SHIFT);
 
-                if ((access_type == ACCESS_LOAD  && (perms & PERM_R)) ||
-                    (access_type == ACCESS_STORE && (perms & PERM_W)) ||
-                    (access_type == ACCESS_FETCH && (perms & PERM_X))) {
-                    mpt_cache[set][i] = (entry & ~(MPT_CACHE_LRU_MASK << MPT_CACHE_LRU_SHIFT)) |
-                    ((mpt_lru_tick++ & MPT_CACHE_LRU_MASK) << MPT_CACHE_LRU_SHIFT);
-
-                    mpt_hits++;
-                    *allowed_privs = perms;
-                    last_used_page_size = size_class;
-                    return true;
-                }
-
-                mpt_misses++;
-                return false;
+                mpt_hits++;
+                *allowed_privs = perms;
+                last_used_page_size = size_class;
+                return true;
             }
         }
     }

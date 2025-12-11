@@ -90,7 +90,7 @@ static inline uint64_t mpt_make_entry(uint64_t tag, uint8_t perms, uint64_t lru_
 
 /* API */
 void mpt_cache_init(void);
-bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, uint8_t access_type, int *allowed_privs);
+bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, int *allowed_privs);
 void mpt_cache_insert(uint64_t pa, uint8_t sdid, uint8_t perms, uint8_t size_class);
 void mpt_cache_flush(void);
 //void mpt_cache_invalidate(uint64_t pa_page, uint8_t sdid);

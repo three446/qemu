@@ -87,35 +87,25 @@ bool check_mpt_permission(CPURISCVState *env, hwaddr pa,
                           int *allowed_privs, target_ulong mode)
 {
     uint8_t sdid = get_field(env->mmpt, MMPT_SDID_MASK);
-
-    int mpt_access = -1;
-    if (required_privs == PAGE_READ) mpt_access = ACCESS_LOAD;
-    else if (required_privs == PAGE_WRITE) mpt_access = ACCESS_STORE;
-    else if (required_privs == PAGE_EXEC) mpt_access = ACCESS_FETCH;
+    uint8_t size_class = SIZE_4K;
+    bool ret;
 
     /* check cache */
-    if (mpt_cache_lookup(pa, sdid, mpt_access, allowed_privs)) {
-        return true;
+    if (mpt_cache_lookup(pa, sdid, allowed_privs)) {
+        return (required_privs & *allowed_privs) == required_privs;
     }
 
     /* cache miss → fallback to MPT walk */
-    uint8_t size_class = SIZE_4K; 
-    bool ok = smmpt_hart_has_privs(env, pa, size, required_privs,
+    ret = smmpt_hart_has_privs(env, pa, size, required_privs,
                                    allowed_privs, mode, &size_class);
     
     if (size_class == SIZE_4K) size_4K_num++;
     else if (size_class == SIZE_2M) size_2M_num++;
     else if (size_class == SIZE_1G) size_1G_num++;
     
-    if (ok) {
-        uint8_t perms = 0;
-        if (*allowed_privs & PAGE_READ)  perms |= PERM_R;
-        if (*allowed_privs & PAGE_WRITE) perms |= PERM_W;
-        if (*allowed_privs & PAGE_EXEC)  perms |= PERM_X;
-        mpt_cache_insert(pa, sdid, perms, size_class);
-    }
+    mpt_cache_insert(pa, sdid, (uint8_t)*allowed_privs, size_class);
 
-    return ok;
+    return ret;
 }
 
 static int smmpt_decode_mmpt(CPURISCVState* env, int* level) {
@@ -215,7 +205,7 @@ bool smmpt_hart_has_privs(CPURISCVState* env, hwaddr addr,
                 if (r || check_entry(entry) == false) {
                     return false;
                 }
-                ret = decode_leaf_non_NAPOT(addr, entry.leaf, allowed_privs, i_level-1);
+                ret = decode_leaf_non_NAPOT(addr, entry.leaf, allowed_privs, i_level - 1);
                 break;
             case 1:
                 if (r || check_entry(entry) == false) {
