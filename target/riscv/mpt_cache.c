@@ -4,6 +4,7 @@
  * This provides a cache to accelerate lookup of the MPT table.
  */
 
+#include "qemu/osdep.h"
 #include "mpt_cache.h"
 #include <stdio.h>
 #include <string.h>
@@ -174,15 +175,5 @@ void mpt_cache_dump_stats(void) {
     printf("  Hits    : %lu\n", mpt_hits);
     printf("  Misses  : %lu\n", mpt_misses);
     printf("  Hit Rate: %.2f%%\n", hit_rate);
-
-    uint64_t total_size_counts = size_4K_num + size_2M_num + size_1G_num;
-    double size_4K_rate = total_size_counts ? ((double)size_4K_num / total_size_counts) * 100.0 : 0.0;
-    double size_2M_rate = total_size_counts ? ((double)size_2M_num / total_size_counts) * 100.0 : 0.0;
-    double size_1G_rate = total_size_counts ? ((double)size_1G_num / total_size_counts) * 100.0 : 0.0;
-    printf("  Page Size Usage:\n");
-    printf("    4K : %lu (%.2f%%)\n", size_4K_num, size_4K_rate);
-    printf("    2M : %lu (%.2f%%)\n", size_2M_num, size_2M_rate);
-    printf("    1G : %lu (%.2f%%)\n", size_1G_num, size_1G_rate);
-    
     print_mpt_cache_table(); 
 }

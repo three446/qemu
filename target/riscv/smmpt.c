@@ -18,7 +18,7 @@
   * Need a entry union to complete a MPT search
   */
 typedef union {
-    uint64_t base;
+    unsigned long base;
     smmpt_non_leaf_t non_leaf;
     smmpt_non_NAPOT_leaf__t leaf;
     smmpt_NAPOT_leaf__t leaf_NAPOT;
@@ -90,6 +90,11 @@ bool check_mpt_permission(CPURISCVState *env, hwaddr pa,
     uint8_t size_class = SIZE_4K;
     bool ret;
 
+    if (mode == PRV_M || !riscv_cpu_cfg(env)->ext_smmpt) {
+        *allowed_privs = (PAGE_READ | PAGE_WRITE | PAGE_EXEC);
+        return true;
+    }
+
     /* check cache */
     if (mpt_cache_lookup(pa, sdid, allowed_privs)) {
         return (required_privs & *allowed_privs) == required_privs;
@@ -98,10 +103,6 @@ bool check_mpt_permission(CPURISCVState *env, hwaddr pa,
     /* cache miss → fallback to MPT walk */
     ret = smmpt_hart_has_privs(env, pa, size, required_privs,
                                    allowed_privs, mode, &size_class);
-    
-    if (size_class == SIZE_4K) size_4K_num++;
-    else if (size_class == SIZE_2M) size_2M_num++;
-    else if (size_class == SIZE_1G) size_1G_num++;
     
     mpt_cache_insert(pa, sdid, (uint8_t)*allowed_privs, size_class);
 
@@ -142,9 +143,9 @@ static int smmpt_decode_mmpt(CPURISCVState* env, int* level) {
 
 static int decode_leaf_non_NAPOT(hwaddr addr, smmpt_non_NAPOT_leaf__t entry, int* privs, int i)
 {
-    uint64_t mask = MPT_L1_PAGE_MASK << (i * 9);
+    unsigned long mask = MPT_L1_PAGE_MASK << (i * 9);
     target_ulong offset = get_field(addr, mask);
-    uint64_t field = MPT_PERM_FIELD(offset);
+    unsigned long field = MPT_PERM_FIELD(offset);
     *privs = get_field(entry.XWR, field);
     return 0;
 }
@@ -178,7 +179,7 @@ bool smmpt_hart_has_privs(CPURISCVState* env, hwaddr addr,
     }
 
     /* Get Top level MPT, and MPT is 4K-aligned. */
-    hwaddr mpt_ppn = (hwaddr)get_field(env->mmpt, MMPT_PPN_MASK) << PGSHIFT;
+    hwaddr mpt_ppn = ((hwaddr)get_field(env->mmpt, MMPT_PPN_MASK)) << PGSHIFT;
 
     smmpt_entry entry = {
         .base = 0,
@@ -187,15 +188,18 @@ bool smmpt_hart_has_privs(CPURISCVState* env, hwaddr addr,
     for (;i_level > 0 && !find;i_level--) {
         index = get_field(addr, mpt_masks[i_level]);
         mpt_ppn = mpt_ppn + index * sizeof(target_long);
-        entry.base = address_space_ldq(cs->as, mpt_ppn, MEMTXATTRS_UNSPECIFIED, &r);
-
+        #if defined(TARGET_RISCV32)
+            entry.base = address_space_ldl(cs->as, mpt_ppn, MEMTXATTRS_UNSPECIFIED, &r);
+        #else
+            entry.base = address_space_ldq(cs->as, mpt_ppn, MEMTXATTRS_UNSPECIFIED, &r);
+        #endif
         switch (entry.non_leaf.bit_L)
         {
         case 0:
             if (r || check_entry(entry) == false) {
                 return false;
             }
-            mpt_ppn = entry.non_leaf.ppn << PGSHIFT;
+            mpt_ppn = ((hwaddr)entry.non_leaf.ppn) << PGSHIFT;
             break;
         case 1:
             find = true;
