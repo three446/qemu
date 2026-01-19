@@ -30,7 +30,7 @@
 #define MPT_L1_PAGE_MASK        (0xF << 12)
 #endif
 
-static const unsigned long long mpt_masks[] = {
+static const unsigned long mpt_masks[] = {
         MPT_L1_PAGE_MASK,
         MPT_L1_MASK,
         MPT_L2_MASK,
@@ -57,53 +57,53 @@ static const unsigned long long mpt_masks[] = {
 
 #if defined(TARGET_RISCV32)
 typedef struct {
-    uint64_t bit_V      : 1;
-    uint64_t bit_L      : 1;
-    uint64_t reserved   : 8;
-    uint64_t ppn        : 22;
+    unsigned long bit_V      : 1;
+    unsigned long bit_L      : 1;
+    unsigned long reserved   : 8;
+    unsigned long ppn        : 22;
 } smmpt_non_leaf_t;
 typedef struct {
-    uint64_t bit_V      : 1;
-    uint64_t bit_L      : 1;
-    uint64_t bit_N      : 1;
-    uint64_t reserved   : 5;
-    uint64_t XWR        : 24;
+    unsigned long bit_V      : 1;
+    unsigned long bit_L      : 1;
+    unsigned long bit_N      : 1;
+    unsigned long reserved   : 5;
+    unsigned long XWR        : 24;
 } smmpt_non_NAPOT_leaf__t;
 typedef struct {
-    uint64_t bit_V      : 1;
-    uint64_t bit_L      : 1;
-    uint64_t bit_N      : 1;
-    uint64_t reserved_1 : 5;
-    uint64_t XWR        : 3;
-    uint64_t reserved_2 : 1;
-    uint64_t G          : 4;
-    uint64_t reserved_3 : 16;
+    unsigned long bit_V      : 1;
+    unsigned long bit_L      : 1;
+    unsigned long bit_N      : 1;
+    unsigned long reserved_1 : 5;
+    unsigned long XWR        : 3;
+    unsigned long reserved_2 : 1;
+    unsigned long G          : 4;
+    unsigned long reserved_3 : 16;
 } smmpt_NAPOT_leaf__t;
 #else
 typedef struct {
-    uint64_t bit_V      : 1;
-    uint64_t bit_L      : 1;
-    uint64_t reserved_1 : 8;
-    uint64_t ppn        : 44;
-    uint64_t reserved_2 : 10;
+    unsigned long bit_V      : 1;
+    unsigned long bit_L      : 1;
+    unsigned long reserved_1 : 8;
+    unsigned long ppn        : 44;
+    unsigned long reserved_2 : 10;
 } smmpt_non_leaf_t;
 typedef struct {
-    uint64_t bit_V      : 1;
-    uint64_t bit_L      : 1;
-    uint64_t bit_N      : 1;
-    uint64_t reserved_1 : 5;
-    uint64_t XWR        : 48;
-    uint64_t reserved_2 : 8;
+    unsigned long bit_V      : 1;
+    unsigned long bit_L      : 1;
+    unsigned long bit_N      : 1;
+    unsigned long reserved_1 : 5;
+    unsigned long XWR        : 48;
+    unsigned long reserved_2 : 8;
 } smmpt_non_NAPOT_leaf__t;
 typedef struct {
-    uint64_t bit_V      : 1;
-    uint64_t bit_L      : 1;
-    uint64_t bit_N      : 1;
-    uint64_t reserved_1 : 5;
-    uint64_t XWR        : 3;
-    uint64_t reserved_2 : 1;
-    uint64_t G          : 4;
-    uint64_t reserved_3 : 48;
+    unsigned long bit_V      : 1;
+    unsigned long bit_L      : 1;
+    unsigned long bit_N      : 1;
+    unsigned long reserved_1 : 5;
+    unsigned long XWR        : 3;
+    unsigned long reserved_2 : 1;
+    unsigned long G          : 4;
+    unsigned long reserved_3 : 48;
 } smmpt_NAPOT_leaf__t;
 #endif
 

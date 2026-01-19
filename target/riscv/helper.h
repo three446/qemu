@@ -155,6 +155,11 @@ DEF_HELPER_FLAGS_3(hyp_hsv_w, TCG_CALL_NO_WG, void, env, tl, tl)
 DEF_HELPER_FLAGS_3(hyp_hsv_d, TCG_CALL_NO_WG, void, env, tl, tl)
 #endif
 
+/* Smsdid/SMMPT functions */
+#ifndef CONFIG_USER_ONLY
+DEF_HELPER_1(mpt_cache_flush, void, env)
+#endif
+
 /* Vector functions */
 DEF_HELPER_3(vsetvl, tl, env, tl, tl)
 DEF_HELPER_5(vle8_v, void, ptr, ptr, tl, env, i32)

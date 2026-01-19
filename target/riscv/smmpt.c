@@ -18,7 +18,7 @@
   * Need a entry union to complete a MPT search
   */
 typedef union {
-    uint64_t base;
+    unsigned long base;
     smmpt_non_leaf_t non_leaf;
     smmpt_non_NAPOT_leaf__t leaf;
     smmpt_NAPOT_leaf__t leaf_NAPOT;
@@ -87,35 +87,26 @@ bool check_mpt_permission(CPURISCVState *env, hwaddr pa,
                           int *allowed_privs, target_ulong mode)
 {
     uint8_t sdid = get_field(env->mmpt, MMPT_SDID_MASK);
+    uint8_t size_class = SIZE_4K;
+    bool ret;
 
-    int mpt_access = -1;
-    if (required_privs == PAGE_READ) mpt_access = ACCESS_LOAD;
-    else if (required_privs == PAGE_WRITE) mpt_access = ACCESS_STORE;
-    else if (required_privs == PAGE_EXEC) mpt_access = ACCESS_FETCH;
-
-    // check cache
-    if (mpt_cache_lookup(pa, sdid, mpt_access, allowed_privs)) {
+    if (mode == PRV_M || !riscv_cpu_cfg(env)->ext_smmpt) {
+        *allowed_privs = (PAGE_READ | PAGE_WRITE | PAGE_EXEC);
         return true;
     }
 
-    // cache miss → fallback to MPT walk
-    uint8_t size_class = SIZE_4K; // Default to 4K
-    bool ok = smmpt_hart_has_privs(env, pa, size, required_privs,
-                                   allowed_privs, mode, &size_class);
-    
-    if (size_class == SIZE_4K) size_4K_num++;
-    else if (size_class == SIZE_2M) size_2M_num++;
-    else if (size_class == SIZE_1G) size_1G_num++;
-    
-    if (ok) {
-        uint8_t perms = 0;
-        if (*allowed_privs & PAGE_READ)  perms |= PERM_R;
-        if (*allowed_privs & PAGE_WRITE) perms |= PERM_W;
-        if (*allowed_privs & PAGE_EXEC)  perms |= PERM_X;
-        mpt_cache_insert(pa, sdid, perms, size_class);
+    /* check cache */
+    if (mpt_cache_lookup(pa, sdid, allowed_privs)) {
+        return (required_privs & *allowed_privs) == required_privs;
     }
 
-    return ok;
+    /* cache miss → fallback to MPT walk */
+    ret = smmpt_hart_has_privs(env, pa, size, required_privs,
+                                   allowed_privs, mode, &size_class);
+    
+    mpt_cache_insert(pa, sdid, (uint8_t)*allowed_privs, size_class);
+
+    return ret;
 }
 
 static int smmpt_decode_mmpt(CPURISCVState* env, int* level) {
@@ -152,9 +143,9 @@ static int smmpt_decode_mmpt(CPURISCVState* env, int* level) {
 
 static int decode_leaf_non_NAPOT(hwaddr addr, smmpt_non_NAPOT_leaf__t entry, int* privs, int i)
 {
-    uint64_t mask = MPT_L1_PAGE_MASK << (i * 9);
+    unsigned long mask = MPT_L1_PAGE_MASK << (i * 9);
     target_ulong offset = get_field(addr, mask);
-    uint64_t field = MPT_PERM_FIELD(offset);
+    unsigned long field = MPT_PERM_FIELD(offset);
     *privs = get_field(entry.XWR, field);
     return 0;
 }
@@ -177,38 +168,38 @@ bool smmpt_hart_has_privs(CPURISCVState* env, hwaddr addr,
         return true;
     }
 
-    // Decode mmpt for smmpt level
     ret = smmpt_decode_mmpt(env, &i_level);
     if (ret < 0) {
-        // No matching data
         return false;
     }
 
     *allowed_privs = 0;
     if (i_level == -1) {
-        // SMMPT mode is BARE
         *allowed_privs = PAGE_READ | PAGE_WRITE | PAGE_EXEC;
     }
 
-    //Get Top level MPT, and MPT is 4K-aligned.
-    hwaddr mpt_ppn = (hwaddr)get_field(env->mmpt, MMPT_PPN_MASK) << PGSHIFT;
+    /* Get Top level MPT, and MPT is 4K-aligned. */
+    hwaddr mpt_ppn = ((hwaddr)get_field(env->mmpt, MMPT_PPN_MASK)) << PGSHIFT;
 
     smmpt_entry entry = {
         .base = 0,
     };
-    // Find mpt leaf node
+    /* Find mpt leaf node */
     for (;i_level > 0 && !find;i_level--) {
         index = get_field(addr, mpt_masks[i_level]);
         mpt_ppn = mpt_ppn + index * sizeof(target_long);
-        entry.base = address_space_ldq(cs->as, mpt_ppn, MEMTXATTRS_UNSPECIFIED, &r);
-
+        #if defined(TARGET_RISCV32)
+            entry.base = address_space_ldl(cs->as, mpt_ppn, MEMTXATTRS_UNSPECIFIED, &r);
+        #else
+            entry.base = address_space_ldq(cs->as, mpt_ppn, MEMTXATTRS_UNSPECIFIED, &r);
+        #endif
         switch (entry.non_leaf.bit_L)
         {
         case 0:
             if (r || check_entry(entry) == false) {
                 return false;
             }
-            mpt_ppn = entry.non_leaf.ppn << PGSHIFT;
+            mpt_ppn = ((hwaddr)entry.non_leaf.ppn) << PGSHIFT;
             break;
         case 1:
             find = true;
@@ -218,17 +209,15 @@ bool smmpt_hart_has_privs(CPURISCVState* env, hwaddr addr,
                 if (r || check_entry(entry) == false) {
                     return false;
                 }
-                // decode leaf_non_NAPOT
-                ret = decode_leaf_non_NAPOT(addr, entry.leaf, allowed_privs, i_level-1);
+                ret = decode_leaf_non_NAPOT(addr, entry.leaf, allowed_privs, i_level - 1);
                 break;
             case 1:
                 if (r || check_entry(entry) == false) {
                     return false;
                 }
-                // decode leaf_NAPOT
                 *allowed_privs=entry.leaf_NAPOT.XWR;
                 if (size_class) {
-                    // Decode size class from G field
+                    /* Decode size class from G field */
                     switch (entry.leaf_NAPOT.G) {
                     #if defined(TARGET_RISCV32)
                     case 6:

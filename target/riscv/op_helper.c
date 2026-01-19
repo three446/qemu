@@ -24,6 +24,7 @@
 #include "exec/exec-all.h"
 #include "exec/cpu_ldst.h"
 #include "exec/helper-proto.h"
+#include "mpt_cache.h"
 
 /* Exceptions processing helpers */
 G_NORETURN void riscv_raise_exception(CPURISCVState *env,
@@ -430,6 +431,11 @@ void helper_hyp_gvma_tlb_flush(CPURISCVState *env)
     }
 
     helper_hyp_tlb_flush(env);
+}
+
+void helper_mpt_cache_flush(CPURISCVState *env)
+{
+    mpt_cache_flush();
 }
 
 static int check_access_hlsv(CPURISCVState *env, bool x, uintptr_t ra)

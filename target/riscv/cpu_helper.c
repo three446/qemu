@@ -803,7 +803,7 @@ static int get_physical_address_smmpt(CPURISCVState* env, int* prot, hwaddr addr
         return TRANSLATE_SUCCESS;
     }
 
-    // if we do not need smmpt cache, we can use smmpt_has_privs directly.
+    /* if we do not need smmpt cache, we can use smmpt_has_privs directly. */
     smmpt_has_privs = smmpt_hart_has_privs(env, addr, size, 1 << access_type,
                                             &smmpt_priv, mode, NULL);
     // smmpt_has_privs = check_mpt_permission(env, addr, size, 1 << access_type,
@@ -1815,13 +1815,12 @@ void riscv_cpu_do_interrupt(CPUState *cs)
         /* ecall is dispatched as one cause so translate based on mode */
         if (cause == RISCV_EXCP_U_ECALL) {
             assert(env->priv <= 3);
-            target_ulong syscall_num = env->gpr[17];  // a7
+            target_ulong syscall_num = env->gpr[17];  /* a7 register */
 
             if (syscall_num == 0xCAFE) {
-                // 清零统计
+                /* MPT cache stats reset */
                 mpt_hits = 0;
                 mpt_misses = 0;
-                //mpt_cache_flush();
                 printf("[QEMU] MPT cache stats reset.\n");
 
                 env->pc += 4;
@@ -1829,7 +1828,7 @@ void riscv_cpu_do_interrupt(CPUState *cs)
             }
 
             if (syscall_num == 0xDEAD) {
-                // 打印统计
+                /* MPT cache stats dump */
                 mpt_cache_dump_stats();
                 env->gpr[10] = mpt_hits;
 
