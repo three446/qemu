@@ -1821,6 +1821,10 @@ void riscv_cpu_do_interrupt(CPUState *cs)
                 /* MPT cache stats reset */
                 mpt_hits = 0;
                 mpt_misses = 0;
+                size_1G_num = 0;
+                size_2M_num = 0;
+                size_4K_num = 0;
+                mpt_cache_flush();
                 printf("[QEMU] MPT cache stats reset.\n");
 
                 env->pc += 4;

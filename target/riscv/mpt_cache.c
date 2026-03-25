@@ -175,5 +175,10 @@ void mpt_cache_dump_stats(void) {
     printf("  Hits    : %lu\n", mpt_hits);
     printf("  Misses  : %lu\n", mpt_misses);
     printf("  Hit Rate: %.2f%%\n", hit_rate);
+
+    printf("[QEMU] MPT cache missed page sizes:\n");
+    printf("  4K Pages : %lu\n", size_4K_num);
+    printf("  2M Pages : %lu\n", size_2M_num);
+    printf("  1G Pages : %lu\n", size_1G_num);
     print_mpt_cache_table(); 
 }

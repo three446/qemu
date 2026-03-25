@@ -55,6 +55,7 @@ typedef uint64_t MPTCacheEntry;
 extern MPTCacheEntry mpt_cache[MPT_SET_COUNT][MPT_WAYS];
 extern uint64_t mpt_lru_tick;
 extern uint64_t mpt_hits, mpt_misses;
+extern uint64_t size_4K_num, size_2M_num, size_1G_num;
 extern uint64_t last_used_page_size;
 extern const uint64_t page_size_mask[page_size_mask_num];
 

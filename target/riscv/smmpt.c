@@ -104,6 +104,15 @@ bool check_mpt_permission(CPURISCVState *env, hwaddr pa,
     ret = smmpt_hart_has_privs(env, pa, size, required_privs,
                                    allowed_privs, mode, &size_class);
     
+    if (size_class == SIZE_4K) {
+        size_4K_num++;
+    }
+    else if (size_class == SIZE_2M) {
+        size_2M_num++;
+    }
+    else if (size_class == SIZE_1G) {
+        size_1G_num++;
+    }
     mpt_cache_insert(pa, sdid, (uint8_t)*allowed_privs, size_class);
 
     return ret;
