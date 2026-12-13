@@ -29,6 +29,7 @@
 #include "sysemu/cpu-timers.h"
 #include "qemu/guest-random.h"
 #include "qapi/error.h"
+#include "mpt_cache.h"
 
 /* CSR function table public API */
 void riscv_get_csr_ops(int csrno, riscv_csr_operations *ops)
@@ -4248,6 +4249,10 @@ static RISCVException write_mmpt(CPURISCVState* env, int csrno, target_ulong new
     target_ulong mmpt_mask = MMPT_MODE_MASK | MMPT_SDID_MASK | MMPT_PPN_MASK;
     new_val &= mmpt_mask;
     new_val = legalize_mmpt_mode(env, new_val);
+    if (env->mmpt != new_val) {
+        /* Never reuse cache entries belonging to the previous MPT context. */
+        mpt_cache_flush(&env->mpt_cache);
+    }
     env->mmpt = new_val;
     return RISCV_EXCP_NONE;
 }

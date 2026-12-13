@@ -435,7 +435,7 @@ void helper_hyp_gvma_tlb_flush(CPURISCVState *env)
 
 void helper_mpt_cache_flush(CPURISCVState *env)
 {
-    mpt_cache_flush();
+    mpt_cache_flush(&env->mpt_cache);
 }
 
 static int check_access_hlsv(CPURISCVState *env, bool x, uintptr_t ra)

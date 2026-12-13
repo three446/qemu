@@ -32,6 +32,9 @@
 #include "cpu_cfg.h"
 #include "qapi/qapi-types-common.h"
 #include "cpu-qom.h"
+#if !defined(CONFIG_USER_ONLY)
+#include "mpt_cache.h"
+#endif
 
 typedef struct CPUArchState CPURISCVState;
 
@@ -234,6 +237,11 @@ struct CPUArchState {
 
     /* Smsdid extension */
     target_ulong mmpt;
+
+#ifndef CONFIG_USER_ONLY
+    /* MPT lookup cache private to this hart. */
+    MPTCache mpt_cache;
+#endif
 
 #ifdef CONFIG_USER_ONLY
     uint32_t elf_flags;

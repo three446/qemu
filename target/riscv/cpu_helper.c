@@ -803,11 +803,9 @@ static int get_physical_address_smmpt(CPURISCVState* env, int* prot, hwaddr addr
         return TRANSLATE_SUCCESS;
     }
 
-    /* if we do not need smmpt cache, we can use smmpt_has_privs directly. */
-    // smmpt_has_privs = smmpt_hart_has_privs(env, addr, size, 1 << access_type,
-    //                                         &smmpt_priv, mode, NULL);
+    /* Use the per-hart MPT cache; misses fall back to the authoritative walk. */
     smmpt_has_privs = check_mpt_permission(env, addr, size, 1 << access_type,
-                                            &smmpt_priv, mode);
+                                           &smmpt_priv, mode);
 
     if (!smmpt_has_privs) {
         *prot = 0;
@@ -1819,13 +1817,11 @@ void riscv_cpu_do_interrupt(CPUState *cs)
 
             if (syscall_num == 0xCAFE) {
                 /* MPT cache stats reset */
-                mpt_hits = 0;
-                mpt_misses = 0;
-                size_1G_num = 0;
-                size_2M_num = 0;
-                size_4K_num = 0;
-                mpt_cache_flush();
-                printf("[QEMU] MPT cache stats reset.\n");
+                mpt_cache_reset_stats(&env->mpt_cache);
+                mpt_cache_flush(&env->mpt_cache);
+                printf("[QEMU] hart=%" PRIu64
+                       " MPT cache stats reset.\n",
+                       (uint64_t)env->mhartid);
 
                 env->pc += 4;
                 return;
@@ -1833,8 +1829,9 @@ void riscv_cpu_do_interrupt(CPUState *cs)
 
             if (syscall_num == 0xDEAD) {
                 /* MPT cache stats dump */
-                mpt_cache_dump_stats();
-                env->gpr[10] = mpt_hits;
+                mpt_cache_dump_stats(&env->mpt_cache,
+                                     (uint64_t)env->mhartid);
+                env->gpr[10] = env->mpt_cache.hits;
 
                 env->pc += 4;
                 return;

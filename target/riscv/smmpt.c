@@ -96,7 +96,7 @@ bool check_mpt_permission(CPURISCVState *env, hwaddr pa,
     }
 
     /* check cache */
-    if (mpt_cache_lookup(pa, sdid, allowed_privs)) {
+    if (mpt_cache_lookup(&env->mpt_cache, pa, sdid, allowed_privs)) {
         return (required_privs & *allowed_privs) == required_privs;
     }
 
@@ -105,15 +105,16 @@ bool check_mpt_permission(CPURISCVState *env, hwaddr pa,
                                    allowed_privs, mode, &size_class);
     
     if (size_class == SIZE_4K) {
-        size_4K_num++;
+        env->mpt_cache.size_4k_num++;
     }
     else if (size_class == SIZE_2M) {
-        size_2M_num++;
+        env->mpt_cache.size_2m_num++;
     }
     else if (size_class == SIZE_1G) {
-        size_1G_num++;
+        env->mpt_cache.size_1g_num++;
     }
-    mpt_cache_insert(pa, sdid, (uint8_t)*allowed_privs, size_class);
+    mpt_cache_insert(&env->mpt_cache, pa, sdid,
+                     (uint8_t)*allowed_privs, size_class);
 
     return ret;
 }

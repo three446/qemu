@@ -6,179 +6,184 @@
 
 #include "qemu/osdep.h"
 #include "mpt_cache.h"
-#include <stdio.h>
-#include <string.h>
 
-MPTCacheEntry mpt_cache[MPT_SET_COUNT][MPT_WAYS];
-uint64_t mpt_lru_tick = 0;
-
-uint64_t mpt_hits = 0;
-uint64_t mpt_misses = 0;
-uint64_t last_used_page_size = MAX_SIZE;
-uint64_t size_4K_num = 0, size_2M_num = 0, size_1G_num = 0;
 const uint64_t page_size_mask[page_size_mask_num] = page_size_mask_seq;
 
-static inline int mpt_hash_index(uint64_t tag) {
-    uint64_t hash_val = (tag) ^ (tag >> 10) ^ (tag >> 20);
+static inline unsigned int mpt_hash_index(uint64_t tag, uint8_t sdid)
+{
+    uint64_t hash_val = tag ^ (tag >> 10) ^ (tag >> 20);
+
+    /* Mix the protection-domain identifier into the set selection. */
+    hash_val ^= (uint64_t)sdid * 0x9e3779b97f4a7c15ULL;
     return hash_val % MPT_SET_COUNT;
 }
 
-void mpt_cache_init(void) {
-    memset(mpt_cache, 0, sizeof(mpt_cache));
-    mpt_lru_tick = 0;
-    mpt_hits = 0;
-    mpt_misses = 0;
-    size_4K_num = 0;
-    size_2M_num = 0;
-    size_1G_num = 0;
-    last_used_page_size = MAX_SIZE;
+static inline bool mpt_cache_entry_matches(const MPTCacheEntry *entry,
+                                           uint64_t tag, uint8_t sdid,
+                                           uint8_t size_class)
+{
+    return entry->valid && entry->tag == tag && entry->sdid == sdid &&
+           entry->size_class == size_class;
 }
 
-bool mpt_cache_lookup(uint64_t pa, uint8_t sdid, int *allowed_privs)
+void mpt_cache_reset_stats(MPTCache *cache)
 {
-    /* Check last used page size first */
-    uint64_t pa_page = pa & (~(page_size_mask[last_used_page_size]));
-    uint64_t tag = mpt_make_tag(pa_page, last_used_page_size);
-    int set = mpt_hash_index(tag);
+    cache->hits = 0;
+    cache->misses = 0;
+    cache->size_4k_num = 0;
+    cache->size_2m_num = 0;
+    cache->size_1g_num = 0;
+}
 
-    for (int i = 0; i < MPT_WAYS; i++) {
-        MPTCacheEntry entry = mpt_cache[set][i];
+void mpt_cache_init(MPTCache *cache)
+{
+    memset(cache, 0, sizeof(*cache));
+    cache->last_used_page_size = MAX_SIZE;
+}
 
-        if (mpt_is_valid(entry) && mpt_extract_tag(entry) == tag &&
-            mpt_extract_size_class(entry) == last_used_page_size) {
-            uint8_t perms = mpt_extract_perms(entry);
-            mpt_cache[set][i] = (entry & ~(MPT_CACHE_LRU_MASK << MPT_CACHE_LRU_SHIFT)) |
-            ((mpt_lru_tick++ & MPT_CACHE_LRU_MASK)<< MPT_CACHE_LRU_SHIFT);
+static bool mpt_cache_lookup_size(MPTCache *cache, uint64_t pa, uint8_t sdid,
+                                  uint8_t size_class, int *allowed_privs)
+{
+    uint64_t tag = mpt_make_tag(pa, size_class);
+    unsigned int set = mpt_hash_index(tag, sdid);
+    int way;
 
-            mpt_hits++;
-            *allowed_privs = perms;
-            return true;
+    for (way = 0; way < MPT_WAYS; way++) {
+        MPTCacheEntry *entry = &cache->sets[set][way];
+
+        if (!mpt_cache_entry_matches(entry, tag, sdid, size_class)) {
+            continue;
         }
-    }
-    /* Check other page sizes */
-    for (int size_class = MAX_SIZE; size_class >= 0; size_class--) {
-        if (size_class == last_used_page_size) {
-            continue; 
-        }
-        pa_page = pa & (~(page_size_mask[size_class]));
-        tag = mpt_make_tag(pa_page, size_class);
-        set = mpt_hash_index(tag);
 
-        for (int i = 0; i < MPT_WAYS; i++) {
-            MPTCacheEntry entry = mpt_cache[set][i];
-
-            if (mpt_is_valid(entry) && mpt_extract_tag(entry) == tag &&
-                mpt_extract_size_class(entry) == size_class) {
-                uint8_t perms = mpt_extract_perms(entry);
-                mpt_cache[set][i] = (entry & ~(MPT_CACHE_LRU_MASK << MPT_CACHE_LRU_SHIFT)) |
-                ((mpt_lru_tick++ & MPT_CACHE_LRU_MASK) << MPT_CACHE_LRU_SHIFT);
-
-                mpt_hits++;
-                *allowed_privs = perms;
-                last_used_page_size = size_class;
-                return true;
-            }
-        }
+        entry->lru = ++cache->lru_tick;
+        cache->hits++;
+        cache->last_used_page_size = size_class;
+        *allowed_privs = entry->perms;
+        return true;
     }
 
-    mpt_misses++;
     return false;
 }
 
-void mpt_cache_insert(uint64_t pa, uint8_t sdid, uint8_t perms, uint8_t size_class)
+bool mpt_cache_lookup(MPTCache *cache, uint64_t pa, uint8_t sdid,
+                      int *allowed_privs)
 {
-    MPTCacheEntry entry;
-    uint64_t pa_page = pa & (~(page_size_mask[size_class]));
-    uint64_t tag = mpt_make_tag(pa_page, size_class);
-    int set = mpt_hash_index(tag);
+    int size_class;
 
-    int victim = -1;
-    uint64_t oldest = (uint64_t)-1;
+    /* The most recently successful page size is the likely next hit. */
+    if (mpt_cache_lookup_size(cache, pa, sdid,
+                              cache->last_used_page_size, allowed_privs)) {
+        return true;
+    }
 
-    for (int i = 0; i < MPT_WAYS; i++) {
-        entry = mpt_cache[set][i];
+    for (size_class = MAX_SIZE; size_class >= 0; size_class--) {
+        if (size_class == cache->last_used_page_size) {
+            continue;
+        }
+        if (mpt_cache_lookup_size(cache, pa, sdid, size_class,
+                                  allowed_privs)) {
+            return true;
+        }
+    }
 
-        if (mpt_is_valid(entry) && mpt_extract_tag(entry) == tag) {
-            /* Merge permissions if already exists */
-            uint8_t old_perms = mpt_extract_perms(entry);
-            uint64_t new_entry = mpt_make_entry(tag, old_perms | perms, ++mpt_lru_tick, size_class);
-            mpt_cache[set][i] = new_entry;
+    cache->misses++;
+    return false;
+}
+
+void mpt_cache_insert(MPTCache *cache, uint64_t pa, uint8_t sdid,
+                      uint8_t perms, uint8_t size_class)
+{
+    uint64_t tag = mpt_make_tag(pa, size_class);
+    unsigned int set = mpt_hash_index(tag, sdid);
+    MPTCacheEntry *victim = NULL;
+    int way;
+
+    for (way = 0; way < MPT_WAYS; way++) {
+        MPTCacheEntry *entry = &cache->sets[set][way];
+
+        if (mpt_cache_entry_matches(entry, tag, sdid, size_class)) {
+            /* The MPT walk returned the complete authoritative permission. */
+            entry->perms = perms;
+            entry->lru = ++cache->lru_tick;
             return;
         }
-    }
 
-    for (int i = 0; i < MPT_WAYS; i++) {
-        entry = mpt_cache[set][i];
-
-        /* Find victim: invalid or oldest */
-        uint64_t lru = (entry >> MPT_CACHE_LRU_SHIFT) & MPT_CACHE_LRU_MASK;
-        if (!mpt_is_valid(entry)) {
-            victim = i;
+        if (!entry->valid) {
+            victim = entry;
             break;
         }
-        if (lru < oldest) {
-            oldest = lru;
-            victim = i;
-        }
     }
 
-    /* Find victim: invalid or oldest */
-    mpt_cache[set][victim] = mpt_make_entry(tag, perms, ++mpt_lru_tick, size_class);
-}
-
-void mpt_cache_flush(void)
-{
-    for (int i = 0; i < MPT_SET_COUNT; ++i) {
-        for (int j = 0; j < MPT_WAYS; ++j) {
-            mpt_cache[i][j] = 0;
-        }
-    }
-}
-
-// void mpt_cache_invalidate(uint64_t pa_page, uint8_t sdid)
-// {
-//     uint64_t tag = mpt_make_tag(pa_page);
-
-//     for (int i = 0; i < MPT_SET_COUNT; ++i) {
-//         for (int j = 0; j < MPT_WAYS; ++j) {
-//             MPTCacheEntry entry = mpt_cache[i][j];
-//             if (mpt_is_valid(entry) && mpt_extract_tag(entry) == tag) {
-//                 mpt_cache[i][j] = 0; 
-//             }
-//         }
-//     }
-// }
-
-
-static void print_mpt_cache_table(void) {
-    printf("MPT Cache State:\n");
-    for (int i = 0; i < MPT_SET_COUNT; ++i) {
-        for (int j = 0; j < MPT_WAYS; ++j) {
-            MPTCacheEntry entry = mpt_cache[i][j];
-            if (mpt_is_valid(entry)) {
-                uint64_t tag = mpt_extract_tag(entry);
-                uint8_t perms = mpt_extract_perms(entry);
-                uint8_t size_class = mpt_extract_size_class(entry);
-                uint64_t lru = (entry >> MPT_CACHE_LRU_SHIFT) & MPT_CACHE_LRU_MASK;
-                printf("Set %d, ", i);
-                printf("  Way %d: Tag=0x%lx, Perms=0x%x, SizeClass=%d, LRU=%lu\n",
-                       j, tag, perms, size_class, lru);
+    if (!victim) {
+        victim = &cache->sets[set][0];
+        for (way = 1; way < MPT_WAYS; way++) {
+            if (cache->sets[set][way].lru < victim->lru) {
+                victim = &cache->sets[set][way];
             }
         }
     }
+
+    victim->tag = tag;
+    victim->lru = ++cache->lru_tick;
+    victim->sdid = sdid;
+    victim->perms = perms;
+    victim->size_class = size_class;
+    victim->valid = true;
 }
 
-void mpt_cache_dump_stats(void) {
-    uint64_t total = mpt_hits + mpt_misses;
-    double hit_rate = total ? ((double)mpt_hits / total) * 100.0 : 0.0;
-    printf("[QEMU] MPT cache stats:\n");
-    printf("  Hits    : %lu\n", mpt_hits);
-    printf("  Misses  : %lu\n", mpt_misses);
-    printf("  Hit Rate: %.2f%%\n", hit_rate);
+void mpt_cache_flush(MPTCache *cache)
+{
+    int set;
+    int way;
 
+    for (set = 0; set < MPT_SET_COUNT; set++) {
+        for (way = 0; way < MPT_WAYS; way++) {
+            cache->sets[set][way].valid = false;
+        }
+    }
+
+    cache->lru_tick = 0;
+    cache->last_used_page_size = MAX_SIZE;
+}
+
+static void print_mpt_cache_table(const MPTCache *cache)
+{
+    int set;
+    int way;
+
+    printf("MPT Cache State:\n");
+    for (set = 0; set < MPT_SET_COUNT; set++) {
+        for (way = 0; way < MPT_WAYS; way++) {
+            const MPTCacheEntry *entry = &cache->sets[set][way];
+
+            if (!entry->valid) {
+                continue;
+            }
+
+            printf("Set %d, Way %d: Tag=0x%" PRIx64
+                   ", SDID=%u, Perms=0x%x, SizeClass=%u, LRU=%" PRIu64
+                   "\n", set, way, entry->tag, entry->sdid, entry->perms,
+                   entry->size_class, entry->lru);
+        }
+    }
+}
+
+void mpt_cache_dump_stats(const MPTCache *cache, uint64_t hartid)
+{
+    uint64_t total = cache->hits + cache->misses;
+    double hit_rate = total ? ((double)cache->hits / total) * 100.0 : 0.0;
+
+    printf("[QEMU] MPT cache stats for hart=%" PRIu64 ":\n", hartid);
+    printf("  Hits    : %" PRIu64 "\n", cache->hits);
+    printf("  Misses  : %" PRIu64 "\n", cache->misses);
+    printf("  Hit Rate: %.2f%%\n", hit_rate);
     printf("[QEMU] MPT cache missed page sizes:\n");
-    printf("  4K Pages : %lu\n", size_4K_num);
-    printf("  2M Pages : %lu\n", size_2M_num);
-    printf("  1G Pages : %lu\n", size_1G_num);
-    print_mpt_cache_table(); 
+    printf("  4K Pages : %" PRIu64 "\n", cache->size_4k_num);
+#if defined(TARGET_RISCV32)
+    printf("  4M Pages : %" PRIu64 "\n", cache->size_2m_num);
+#else
+    printf("  2M Pages : %" PRIu64 "\n", cache->size_2m_num);
+    printf("  1G Pages : %" PRIu64 "\n", cache->size_1g_num);
+#endif
+    print_mpt_cache_table(cache);
 }

@@ -1025,6 +1025,9 @@ static void riscv_cpu_reset_hold(Object *obj, ResetType type)
     if (cpu->cfg.ext_smsdid) {
         cpu->env.mmpt = 0;
     }
+    if (cpu->cfg.ext_smmpt) {
+        mpt_cache_init(&env->mpt_cache);
+    }
 
     pmp_unlock_entries(env);
 #endif
